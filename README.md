@@ -16,13 +16,29 @@ uv run mypy             # type-check (strict)
 
 ## Run the app
 
-Build the web UI once, then the backend serves it:
+Build the web UI once, then the backend serves it at http://127.0.0.1:8000.
+
+**From WSL (recommended; where this is developed and tested):**
 
 ```bash
 cd web && npm install && npm run build && cd ..
 cd backend && uv run uvicorn gto.api.app:create_app --factory --port 8000
-# open http://127.0.0.1:8000
 ```
+
+**From Windows PowerShell:** `uv` must be installed on Windows itself (a WSL install is
+invisible to PowerShell), and the Windows environment must live in its own folder:
+`backend/.venv` is a Linux virtualenv, and letting Windows `uv` rebuild it would break WSL.
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # once; then reopen the terminal
+cd web; npm install; npm run build; cd ..
+cd backend
+$env:UV_PROJECT_ENVIRONMENT = ".venv-win"
+uv run uvicorn gto.api.app:create_app --factory --port 8000
+```
+
+`uv` picks a Python 3.12, downloading one if needed. The project requires 3.12 because
+eval7 ships Windows wheels only for 3.12. Conda's `(base)` environment does not matter.
 
 For UI development, run the backend as above and `cd web && npm run dev`
 (http://localhost:5173, proxies `/api` to port 8000).
