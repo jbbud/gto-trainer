@@ -1,0 +1,261 @@
+"""Postflop play and grading against a solved spot (DESIGN.md 7 and 8).
+
+``PostflopOracle`` answers "what does the solver do here" for the current engine state: it
+finds the hand's spot, walks the solver node path from the hand history, and reads the
+strategy and per-action EVs for a specific combo. Bots sample from it with the node-keyed
+draw; the hero's decisions are graded by EV loss in bb.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+from gto.bots import sample_index
+from gto.cards import card_str
+from gto.charts import hand_class
+from gto.engine import Action, GameState, legal_actions, node_key
+from gto.engine.postflop_tree import walk
+from gto.evaluator import evaluate, hand_type
+from gto.rng import node_draw
+from gto.settings import POSITIONS
+from gto.solver.library import NodeView, SolutionLibrary
+from gto.solver.spot import Spot, spot_for
+
+
+class NeedsSolve(Exception):
+    def __init__(self, spot: Spot) -> None:
+        super().__init__(f"spot {spot.key} ({spot.label}) is not solved yet")
+        self.spot = spot
+
+
+@dataclass(frozen=True)
+class HandAtNode:
+    spot: Spot
+    node: NodeView
+    index: int | None
+    """Index of the player's combo in the node's hand list (None: not in the range)."""
+
+    @property
+    def freqs(self) -> list[float] | None:
+        return None if self.index is None else self.node.for_hand(self.index)[0]
+
+    @property
+    def evs(self) -> list[float] | None:
+        return None if self.index is None else self.node.for_hand(self.index)[1]
+
+
+class PostflopOracle:
+    def __init__(self, library: SolutionLibrary, target_pct: float = 0.5) -> None:
+        self.library = library
+        self.target_pct = target_pct
+
+    def spot(self, state: GameState) -> Spot:
+        return spot_for(state, self.target_pct)
+
+    def at(self, state: GameState, player: int | None = None) -> HandAtNode:
+        """The solver node for the player to act, seen with ``player``'s (default: actor's) hand."""
+        spot = self.spot(state)
+        if self.library.lookup(spot) is None:
+            raise NeedsSolve(spot)
+        _, _, hist, _, _ = walk(state)
+        node = self.library.node(spot, hist)
+        if node is None:
+            raise RuntimeError("expected a decision node")
+        p = state.to_act if player is None else player
+        assert p is not None
+        hole = state.hole[p]
+        return HandAtNode(spot, node, node.hand_index((hole[0], hole[1]), spot.perm))
+
+    def bot_action(self, state: GameState) -> Action:
+        h = self.at(state)
+        acts = legal_actions(state)
+        if h.freqs is None:  # cannot happen for a bot that followed the chart
+            return next((a for a in acts if a.type == "check"), acts[0])
+        return acts[sample_index(h.freqs, node_draw(state.seed, node_key(state)))]
+
+
+Verdict = Literal["best", "in_mix", "small", "mistake", "blunder", "off_range"]
+
+
+@dataclass(frozen=True)
+class PostflopGrade:
+    street: str
+    position: str
+    situation: str
+    hand: list[str]
+    hand_class: str
+    board: list[str]
+    actions: list[str]
+    freqs: list[float] | None
+    evs_bb: list[float] | None
+    chosen: int
+    ev_loss_bb: float | None
+    verdict: Verdict
+    verdict_text: str
+    range_mix: list[float]
+    equity: float | None
+    notice: str
+    takeaway: str
+    meta: dict[str, object] = field(default_factory=dict)
+
+
+def action_text(a: Action) -> str:
+    if a.type in ("fold", "check"):
+        return a.type.capitalize()
+    assert a.to is not None
+    bb = f"{a.to / 100:g}bb"
+    if a.label and a.label.startswith("allin"):
+        return f"All-in {bb}" if a.type != "call" else f"Call all-in {bb}"
+    return {"call": f"Call {bb}", "bet": f"Bet {bb}", "raise": f"Raise to {bb}"}[a.type]
+
+
+def _range_mix(node: NodeView) -> list[float]:
+    n, k = len(node.hands), len(node.actions)
+    tot = sum(node.weights) or 1.0
+    return [
+        sum(node.weights[h] * node.strategy[a * n + h] for h in range(n)) / tot for a in range(k)
+    ]
+
+
+TAKEAWAY_BETTING = (
+    "With the initiative, bet when betting wins more than checking: strong hands bet for value, "
+    "and some hands with little showdown value but good equity (draws, overcards) bet as "
+    "bluffs. Small bets on boards that favour your range let you bet often; big bets polarize "
+    "(strong hands and bluffs, few medium hands). Check hands that do well at showdown but "
+    "dislike a raise, and hands with no equity you are happy to give up."
+)
+TAKEAWAY_FACING = (
+    "Facing a bet, compare your equity against the bettor's range with the price (pot odds), "
+    "then adjust for what happens later: hands that can improve or keep bluff-catching realize "
+    "more equity. Across your whole range, defend roughly your MDF so bets cannot profit with "
+    "any two cards; raise your strongest hands and some draws."
+)
+
+
+def grade_postflop(
+    oracle: PostflopOracle, state: GameState, action: Action, within_mix_pct: float = 10.0
+) -> PostflopGrade:
+    p = state.to_act
+    assert p is not None
+    acts = legal_actions(state)
+    chosen = acts.index(action)
+    names = [action_text(a) for a in acts]
+    h = oracle.at(state)
+    hole = state.hole[p]
+    board = list(state.board)
+    hand = [card_str(c) for c in hole]
+    cls = hand_class(*hole)
+    made = hand_type(evaluate((*hole, *board)))
+    pot = state.pot
+    to_call = state.current_bet - state.street_committed[p]
+    mix = _range_mix(h.node)
+    facing = to_call > 0
+    spr = min(state.stacks[i] for i in (h.spot.oop, h.spot.ip)) / pot if pot else 0.0
+    situation = (
+        f"{state.street.capitalize()}, {POSITIONS[p]} "
+        f"{'facing ' + format(to_call / 100, 'g') + 'bb' if facing else 'to act'}, "
+        f"pot {pot / 100:g}bb"
+    )
+    split = ", ".join(
+        f"{n.lower()} {m * 100:.0f}%" for n, m in zip(names, mix, strict=True) if m > 0.005
+    )
+
+    if h.freqs is None or h.evs is None:
+        return PostflopGrade(
+            street=state.street,
+            position=POSITIONS[p],
+            situation=situation,
+            hand=hand,
+            hand_class=cls,
+            board=[card_str(c) for c in board],
+            actions=names,
+            freqs=None,
+            evs_bb=None,
+            chosen=chosen,
+            ev_loss_bb=None,
+            verdict="off_range",
+            verdict_text=(
+                f"{cls} is not in your solved range here (an earlier off-chart choice), so the "
+                "solver has no answer for this hand. Not graded."
+            ),
+            range_mix=mix,
+            equity=None,
+            notice=f"The solver's whole range here: {split}.",
+            takeaway=TAKEAWAY_FACING if facing else TAKEAWAY_BETTING,
+        )
+
+    freqs, evs = h.freqs, h.evs
+    evs_bb = [e / 100 for e in evs]
+    best = max(range(len(evs)), key=lambda i: evs[i])
+    loss = max(0.0, (evs[best] - evs[chosen]) / 100)
+    f = freqs[chosen]
+    if chosen == best or loss < 0.005:
+        verdict: Verdict = "best"
+    elif f * 100 >= within_mix_pct:
+        verdict = "in_mix"
+    elif loss < 0.5:
+        verdict = "small"
+    elif loss < 3:
+        verdict = "mistake"
+    else:
+        verdict = "blunder"
+    plays = ", ".join(
+        f"{n.lower()} {q * 100:.0f}%" for n, q in zip(names, freqs, strict=True) if q > 0.005
+    )
+    vtext = {
+        "best": f"Best: {names[chosen]} has the highest EV for {cls} here.",
+        "in_mix": f"{names[chosen]} is part of the solver's mix for {cls} ({f * 100:.0f}%); "
+        f"it costs {loss:.2f}bb vs the top action.",
+        "small": f"Small leak: {names[chosen]} costs {loss:.2f}bb vs {names[best]}.",
+        "mistake": f"Mistake: {names[chosen]} costs {loss:.2f}bb vs {names[best]}.",
+        "blunder": f"Blunder: {names[chosen]} costs {loss:.2f}bb vs {names[best]}.",
+    }[verdict] + f" The solver plays {cls}: {plays}."
+
+    eq = h.node.equity[h.index] if h.index is not None else None
+    parts = [f"You hold {made.lower()} with {cls}."]
+    if eq is not None:
+        parts.append(f"Your equity against the opponent's range here is {eq * 100:.0f}%.")
+    if facing:
+        need = to_call / (pot + to_call)
+        have = "" if eq is None else f", and you have {eq * 100:.0f}%"
+        parts.append(
+            f"Calling {to_call / 100:g}bb into {pot / 100:g}bb needs {need * 100:.0f}% equity "
+            f"before realization{have}."
+        )
+    parts.append(f"SPR is {spr:.1f}.")
+    parts.append(f"The solver's whole range in this spot goes: {split}.")
+    ev_line = ", ".join(f"{n.lower()} {e:+.2f}bb" for n, e in zip(names, evs_bb, strict=True))
+    parts.append(f"EV of each option with your hand: {ev_line}.")
+    meta: dict[str, object] = {
+        "spot": h.spot.key,
+        "spot_label": h.spot.label,
+        "street": state.street,
+        "position": POSITIONS[p],
+        "hand_class": cls,
+        "made_hand": made,
+        "spr": round(spr, 2),
+        "pot_bb": pot / 100,
+        "facing_bb": to_call / 100,
+        "board": [card_str(c) for c in board],
+    }
+    return PostflopGrade(
+        street=state.street,
+        position=POSITIONS[p],
+        situation=situation,
+        hand=hand,
+        hand_class=cls,
+        board=[card_str(c) for c in board],
+        actions=names,
+        freqs=freqs,
+        evs_bb=evs_bb,
+        chosen=chosen,
+        ev_loss_bb=round(loss, 3),
+        verdict=verdict,
+        verdict_text=vtext,
+        range_mix=mix,
+        equity=eq,
+        notice=" ".join(parts),
+        takeaway=TAKEAWAY_FACING if facing else TAKEAWAY_BETTING,
+        meta=meta,
+    )
