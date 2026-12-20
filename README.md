@@ -1,6 +1,6 @@
 # GTO Trainer
 
-Personal 6-max NLHE GTO training platform. See `PROGRESS.md` for status. (The design doc, `DESIGN.md`, is kept local and not tracked; code comments refer to its sections.)
+Personal 6-max NLHE GTO training platform: play hands against chart-driven bots with graded preflop decisions, and train poker math with coached drills. See `PROGRESS.md` for status. (The design doc, `DESIGN.md`, is kept local and not tracked; code comments refer to its sections.)
 
 ## Backend
 
@@ -67,3 +67,10 @@ s = new_hand(cfg, seed=12345)
 print(legal_actions(s))
 print(encode_for(12345, cfg))   # shareable hand code
 ```
+
+## Credits
+
+Preflop ranges: Leakproof 6max-100bb-norake 1.0.0
+(https://github.com/a-hanamoto/leakproof-preflop-ranges), CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Data unchanged; see
+`backend/src/gto/charts/data/leakproof-6max-100bb-norake-1.0.0/SOURCE.md`.
