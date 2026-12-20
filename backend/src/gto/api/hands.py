@@ -27,6 +27,7 @@ from gto.engine import Action, GameState, legal_actions, state_to_json
 from gto.engine.serialize import action_from_json, action_to_json
 from gto.evaluator import equity_vs_hand, equity_vs_hand_sampled, hand_type
 from gto.game import hero_act, is_over, rebuild, start
+from gto.game.lookahead import DealQueue
 from gto.game.postflop import NeedsSolve, PostflopOracle, grade_postflop
 from gto.game.postflop import action_text as postflop_action_text
 from gto.game.preflop_grade import grade_preflop
@@ -219,6 +220,11 @@ def hands_router(
     default_settings: ScenarioSettings | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
+    deal_queue = (
+        DealQueue(lambda: default_settings or ScenarioSettings(), oracle, manager)
+        if oracle is not None and manager is not None
+        else None
+    )
 
     def load(hand_id: int) -> tuple[str, ScenarioSettings, int, list[Action], list[dict[str, Any]]]:
         row = conn.execute("SELECT * FROM hands WHERE id = ?", (hand_id,)).fetchone()
@@ -256,7 +262,8 @@ def hands_router(
                 raise HTTPException(422, str(e)) from e
             seed, settings, found = rc.seed, rc.settings, rc.settings_found
         else:
-            seed, settings = new_seed(), default_settings or ScenarioSettings()
+            seed = deal_queue.next_seed() if deal_queue is not None else new_seed()
+            settings = default_settings or ScenarioSettings()
         code = encode_for(seed, settings)
         with lock, conn:
             put_settings(conn, settings)

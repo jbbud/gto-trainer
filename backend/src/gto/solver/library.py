@@ -81,18 +81,61 @@ class SolutionLibrary:
     def path_for(self, spot: Spot) -> Path:
         return self.root / f"{spot.key}.bin"
 
-    def lookup(self, spot: Spot) -> Path | None:
+    def lookup(self, spot: Spot, touch: bool = True) -> Path | None:
         with self.lock:
             row = self.conn.execute("SELECT path FROM spots WHERE key = ?", (spot.key,)).fetchone()
+            if row is not None and touch:
+                with self.conn:
+                    self.conn.execute(
+                        "UPDATE spots SET last_used = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                        "WHERE key = ?",
+                        (spot.key,),
+                    )
         if row is None:
             return None
         p = Path(row["path"])
         return p if p.exists() else None
 
+    def evict(self, max_bytes: int, keep: set[str]) -> list[str]:
+        """Delete least-recently-used solutions until the files fit in ``max_bytes``.
+        Spots in ``keep`` (needed by queued hands or flagged decisions) are never evicted."""
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT key, path FROM spots ORDER BY COALESCE(last_used, solved_at) ASC"
+            ).fetchall()
+        sized = [(r["key"], Path(r["path"])) for r in rows]
+        total = sum(p.stat().st_size for _, p in sized if p.exists())
+        evicted: list[str] = []
+        for key, p in sized:
+            if total <= max_bytes:
+                break
+            if key in keep:
+                continue
+            size = p.stat().st_size if p.exists() else 0
+            p.unlink(missing_ok=True)
+            with self.lock, self.conn:
+                self.conn.execute("DELETE FROM spots WHERE key = ?", (key,))
+            total -= size
+            evicted.append(key)
+        return evicted
+
+    def flagged_keys(self) -> set[str]:
+        """Spots referenced by flagged postflop decisions (kept for instant replay)."""
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT solver_json FROM decisions WHERE flagged = 1"
+            ).fetchall()
+        keys = set()
+        for r in rows:
+            meta = (json.loads(r["solver_json"]) or {}).get("meta") or {}
+            if isinstance(meta, dict) and meta.get("spot"):
+                keys.add(str(meta["spot"]))
+        return keys
+
     def solve(
         self, spot: Spot, progress: Progress | None = None, max_iters: int = DEFAULT_MAX_ITERS
     ) -> Path:
-        existing = self.lookup(spot)
+        existing = self.lookup(spot, touch=False)
         if existing is not None:
             return existing
         path = self.path_for(spot)
@@ -111,8 +154,9 @@ class SolutionLibrary:
         with self.lock, self.conn:
             self.conn.execute(
                 "INSERT OR REPLACE INTO spots (key, path, solved_at, exploitability, label, "
-                "spec_json, seconds, bytes, iterations) "
-                "VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?, ?, ?, ?, ?)",
+                "spec_json, seconds, bytes, iterations, last_used) "
+                "VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?, ?, ?, ?, ?, "
+                "strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
                 (
                     spot.key,
                     str(path),

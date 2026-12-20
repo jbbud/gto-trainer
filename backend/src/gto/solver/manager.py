@@ -1,12 +1,16 @@
 """Background solving with observable progress (DESIGN.md 6.2: solve on demand, progress via SSE).
 
-One worker thread solves queued spots in order (a solve already uses every core). Each spot's
-status is kept in memory for the API: queued -> running (iteration, exploitability) -> done or
-error. Submitting a spot that is solved, queued or running is a no-op.
+One worker thread solves queued spots by priority (a solve already uses every core): 0 for a
+spot a hand is waiting on, higher numbers for lookahead prefetches. Re-submitting a queued
+spot with a more urgent priority moves it up. Each spot's status is kept in memory for the
+API: queued -> running (iteration, exploitability) -> done or error. After each solve the
+cache is trimmed to ``max_bytes`` (least recently used first), never touching spots that are
+queued, running, or referenced by flagged decisions.
 """
 
 from __future__ import annotations
 
+import itertools
 import queue
 import threading
 import time
@@ -45,29 +49,44 @@ class SolveStatus:
 
 
 class SolveManager:
-    def __init__(self, library: SolutionLibrary, max_iters: int = 1000) -> None:
+    def __init__(
+        self, library: SolutionLibrary, max_iters: int = 1000, max_bytes: int = 10 * 2**30
+    ) -> None:
         self.library = library
         self.max_iters = max_iters
+        self.max_bytes = max_bytes
         self._status: dict[str, SolveStatus] = {}
-        self._queue: queue.Queue[Spot] = queue.Queue()
+        self._priority: dict[str, int] = {}
+        self._seq = itertools.count()
+        self._queue: queue.PriorityQueue[tuple[int, int, Spot]] = queue.PriorityQueue()
         self._lock = threading.Lock()
         self._changed = threading.Condition(self._lock)
         self._worker = threading.Thread(target=self._run, name="solver", daemon=True)
         self._worker.start()
 
-    def submit(self, spot: Spot) -> SolveStatus:
+    def submit(self, spot: Spot, priority: int = 0) -> SolveStatus:
         with self._lock:
             st = self._status.get(spot.key)
-            if st is not None and st.status in ("queued", "running", "done"):
+            if st is not None and st.status == "queued":
+                if priority < self._priority.get(spot.key, priority + 1):
+                    self._priority[spot.key] = priority
+                    self._queue.put((priority, next(self._seq), spot))  # stale entry skipped
                 return st
-            if self.library.lookup(spot) is not None:
+            if st is not None and st.status in ("running", "done"):
+                return st
+            if self.library.lookup(spot, touch=False) is not None:
                 st = SolveStatus(spot.key, spot.label, "done", target_pct=spot.target_pct)
             else:
                 st = SolveStatus(spot.key, spot.label, "queued", target_pct=spot.target_pct)
-                self._queue.put(spot)
+                self._priority[spot.key] = priority
+                self._queue.put((priority, next(self._seq), spot))
             self._status[spot.key] = st
             self._changed.notify_all()
             return st
+
+    def active_keys(self) -> set[str]:
+        with self._lock:
+            return {k for k, s in self._status.items() if s.status in ("queued", "running")}
 
     def status(self, key: str) -> SolveStatus | None:
         with self._lock:
@@ -86,7 +105,12 @@ class SolveManager:
 
     def _run(self) -> None:
         while True:
-            spot = self._queue.get()
+            prio, _, spot = self._queue.get()
+            with self._lock:
+                st = self._status.get(spot.key)
+                stale = st is None or st.status != "queued" or prio != self._priority.get(spot.key)
+            if stale:
+                continue
             self._set(spot.key, status="running")
             try:
 
@@ -100,5 +124,8 @@ class SolveManager:
 
                 self.library.solve(spot, progress=on_progress, max_iters=self.max_iters)
                 self._set(spot.key, status="done")
+                self.library.evict(
+                    self.max_bytes, keep=self.active_keys() | self.library.flagged_keys()
+                )
             except Exception as e:  # surfaced to the UI; the worker keeps going
                 self._set(spot.key, status="error", error=str(e))
