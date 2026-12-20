@@ -14,7 +14,30 @@ uv run ruff check .     # lint
 uv run mypy             # type-check (strict)
 ```
 
-Quick look at the engine:
+## Run the app
+
+Build the web UI once, then the backend serves it:
+
+```bash
+cd web && npm install && npm run build && cd ..
+cd backend && uv run uvicorn gto.api.app:create_app --factory --port 8000
+# open http://127.0.0.1:8000
+```
+
+For UI development, run the backend as above and `cd web && npm run dev`
+(http://localhost:5173, proxies `/api` to port 8000).
+
+Data lives in `data/gto.sqlite` (gitignored); set `GTO_DB_PATH` to use another file.
+
+## Web
+
+```bash
+cd web
+npm test            # vitest
+npm run typecheck   # tsc
+```
+
+## Engine quick look
 
 ```python
 from gto.engine import new_hand, legal_actions, apply_action
