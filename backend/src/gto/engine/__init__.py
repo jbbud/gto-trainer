@@ -9,6 +9,7 @@ from gto.engine.rules import (
     node_key,
     replay,
 )
+from gto.engine.serialize import state_from_json, state_to_json
 from gto.engine.state import Action, GameState
 
 __all__ = [
@@ -21,4 +22,6 @@ __all__ = [
     "new_hand",
     "node_key",
     "replay",
+    "state_from_json",
+    "state_to_json",
 ]
