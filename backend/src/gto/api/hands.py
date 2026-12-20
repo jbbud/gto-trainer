@@ -81,6 +81,12 @@ def _result(state: GameState, oracle: PostflopOracle | None) -> dict[str, Any] |
     hero = state.hero
     live = [i for i in range(6) if not state.folded[i]]
     out: dict[str, Any] = {"hero_folded": state.folded[hero]}
+    if state.folded[hero] and not state.is_terminal:
+        lost = state.committed[hero]
+        out["kind"] = "fold"
+        out["hero_net_bb"] = -bb(lost)
+        out["text"] = f"You folded. Result: {-lost / 100:+g} bb."
+        return out
     if state.is_terminal and state.result is not None:
         net = state.final_stacks[hero] - state.starting_stacks[hero]
         out["hero_net_bb"] = bb(net)

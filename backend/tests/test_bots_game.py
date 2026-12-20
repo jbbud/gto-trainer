@@ -60,7 +60,7 @@ def test_hands_stop_at_flop_heads_up_and_rebuild(seed: int, data: st.DataObject)
         assert g.notice and g.takeaway
         chosen.append(a)
         s = hero_act(s, a)
-    if not s.is_terminal:
+    if not s.is_terminal and not s.folded[s.hero]:
         assert s.street == "flop" and sum(not f for f in s.folded) == 2
     assert rebuild(S, seed, chosen) == s
 

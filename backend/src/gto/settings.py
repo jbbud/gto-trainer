@@ -107,9 +107,11 @@ class StreetMenu(_Model):
 
 class BetMenu(_Model):
     preflop: PreflopMenu = PreflopMenu()
+    # "Middle" postflop menu (benchmarked Stage 3 choice): two flop sizes, one turn and one
+    # river size, a 3x raise on every street; all-ins come from the thresholds below.
     flop: StreetMenu = StreetMenu(bet=("33%", "75%"))
-    turn: StreetMenu = StreetMenu(bet=("50%", "100%"))
-    river: StreetMenu = StreetMenu(bet=("50%", "100%"))
+    turn: StreetMenu = StreetMenu(bet=("66%",))
+    river: StreetMenu = StreetMenu(bet=("75%",))
     postflop: Literal["solver", "menu"] = "solver"
     """"solver": postflop legal actions are exactly the postflop solver's action tree built
     from the street menus below (gto.solver.tree), so every action maps to a solved node.

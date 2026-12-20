@@ -29,7 +29,9 @@ def plays_postflop(state: GameState, oracle: PostflopOracle | None) -> bool:
 
 
 def is_over(state: GameState, oracle: PostflopOracle | None = None) -> bool:
-    if state.is_terminal:
+    """Over for the hero: decided, hero folded (bots need not play on), or, without postflop
+    play, the flop was reached."""
+    if state.is_terminal or state.folded[state.hero]:
         return True
     return state.street != "preflop" and not plays_postflop(state, oracle)
 

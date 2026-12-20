@@ -27,7 +27,7 @@ def test_default_settings_roundtrip_and_hash_stable() -> None:
 def test_golden_default_settings_hash() -> None:
     # Pins the canonical form of default settings. Changing defaults changes this on purpose;
     # old hands keep their own stored settings so they still resolve.
-    assert ScenarioSettings().hash_hex() == "3795e74ac18e44d3"
+    assert ScenarioSettings().hash_hex() == "12b38389a19906ba"
 
 
 def test_hash_changes_with_hashed_fields_only() -> None:
