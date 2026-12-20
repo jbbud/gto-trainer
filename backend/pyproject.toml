@@ -30,7 +30,10 @@ packages = ["src/gto"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore::DeprecationWarning:eval7.*"]
+filterwarnings = [
+    "ignore::DeprecationWarning:eval7.*",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
 
 [tool.ruff]
 line-length = 100

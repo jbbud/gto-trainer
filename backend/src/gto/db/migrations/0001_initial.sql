@@ -45,7 +45,7 @@ CREATE TABLE drill_attempts (
     allowed_error  REAL NOT NULL,
     correct        INTEGER NOT NULL,
     time_ms        INTEGER NOT NULL,
-    time_limit_ms  INTEGER,
+    time_limit_ms  INTEGER,                -- speed target; a hard limit only in timed mode
     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX drill_attempts_type_mode ON drill_attempts(type, mode, id);
