@@ -215,3 +215,29 @@ button.primary:disabled { opacity: 0.6; cursor: default; }
   .table-layout { grid-template-columns: 1fr; }
   .felt { margin: 2.5rem 2.5rem; }
 }
+
+/* --- Stage 3: postflop, solving, flags ------------------------------------------------- */
+.solving { width: min(40rem, 100%); display: grid; gap: 0.4rem; }
+.solving .muted, .solver-line { color: var(--muted); font-size: 0.85rem; }
+.grade.pv-best { border-left-color: var(--accent); }
+.grade.pv-in_mix { border-left-color: #6fb3d9; }
+.grade.pv-small { border-left-color: var(--warn); }
+.grade.pv-mistake, .grade.pv-blunder { border-left-color: var(--bad); }
+.grade.pv-off_range { border-left-color: var(--muted); }
+.grade.pv-mistake .verdict, .grade.pv-blunder .verdict { color: var(--bad); }
+.grade.pv-best .verdict { color: var(--accent); }
+.badge.loss { background: #5a2a26; color: #ffd6d1; }
+.grade .hand .sep { width: 0.6rem; }
+.ev-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.ev-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 0.15rem 0.5rem 0.15rem 0; }
+.ev-table td { padding: 0.2rem 0.5rem 0.2rem 0; vertical-align: middle; }
+.ev-table td:nth-child(2) { display: flex; gap: 0.5rem; align-items: center; min-width: 12rem; }
+.ev-table .bar-track { flex: 1; }
+.ev-table .ev { font-variant-numeric: tabular-nums; text-align: right; }
+.ev-table tr.chosen td:first-child { font-weight: 700; }
+.ev-table tr.best .ev { color: var(--accent); }
+.decision { position: relative; }
+.flag { position: absolute; top: 0.75rem; right: 0.9rem; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 0.15rem 0.6rem; cursor: pointer; font-size: 0.85rem; }
+.flag.on { background: var(--warn); color: #241a05; border-color: var(--warn); }
+.decision .grade header { padding-right: 6rem; }
+.total-loss { text-transform: none; letter-spacing: 0; color: var(--bad); }

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { handsApi, type HandView, type Seat } from "../api";
-import { GradeCard } from "./GradeCard";
+import { DecisionCard } from "./DecisionCard";
 import { PlayingCard } from "./PlayingCard";
+import { SolverStatusLine, SolvingPanel } from "./SolvingPanel";
 
 type FeedbackMode = "learning" | "review";
 
@@ -52,7 +53,7 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
     () => (localStorage.getItem("feedbackMode") as FeedbackMode) || "learning",
   );
   const [codeInput, setCodeInput] = useState("");
-  const [session, setSession] = useState({ hands: 0, decisions: 0, mistakes: 0, net: 0 });
+  const [session, setSession] = useState({ hands: 0, decisions: 0, mistakes: 0, net: 0, evLoss: 0 });
 
   useEffect(() => localStorage.setItem("feedbackMode", mode), [mode]);
 
@@ -80,17 +81,23 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
   );
 
   function countHand(v: HandView) {
+    const graded = v.grades.filter((g) => !["forced", "off_chart", "off_range"].includes(g.verdict));
     setSession((s) => ({
       hands: s.hands + 1,
-      decisions: s.decisions + v.grades.filter((g) => g.verdict !== "forced").length,
-      mistakes: s.mistakes + v.grades.filter((g) => g.verdict === "mistake").length,
+      decisions: s.decisions + graded.length,
+      mistakes: s.mistakes + graded.filter((g) => ["mistake", "blunder"].includes(g.verdict)).length,
       net: s.net + (v.result?.hero_net_bb ?? 0),
+      evLoss: s.evLoss + v.ev_loss_bb,
     }));
   }
 
   useEffect(() => {
     void newHand();
   }, [newHand]);
+
+  const reload = useCallback(() => {
+    if (view) void run(() => handsApi.get(view.id)).then((v) => v && v.status === "finished" && countHand(v));
+  }, [view?.id, run]);
 
   async function act(index: number) {
     if (!view || busy) return;
@@ -130,6 +137,7 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
             Load
           </button>
         </form>
+        <SolverStatusLine />
         <div className="segmented" role="radiogroup" aria-label="Feedback">
           {(["learning", "review"] as const).map((m) => (
             <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "active" : ""} onClick={() => setMode(m)}>
@@ -161,7 +169,9 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
           </div>
 
           <div className="actions">
-            {over ? (
+            {view.status === "solving" && view.solve ? (
+              <SolvingPanel key={view.solve.key} initial={view.solve} onDone={reload} />
+            ) : over ? (
               <div className="result">
                 <p>{view.result?.text}</p>
                 <button className="primary" onClick={() => void newHand()} autoFocus>
@@ -188,7 +198,7 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
               Session: {plural(session.hands, "hand")}, {plural(session.mistakes, "mistake")} in{" "}
               {plural(session.decisions, "decision")},{" "}
               {session.net >= 0 ? "+" : ""}
-              {session.net.toFixed(1)} bb
+              {session.net.toFixed(1)} bb won, {session.evLoss.toFixed(2)} bb EV lost
             </span>
           </div>
         </section>
@@ -207,9 +217,12 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
 
       {showGrades && view.grades.length > 0 && (
         <section className="grades">
-          <h2>{over ? "Your decisions" : "Last decision"}</h2>
-          {(over ? view.grades : [lastGrade]).map((g, k) => (
-            <GradeCard key={k} grade={g} />
+          <h2>
+            {over ? "Your decisions" : "Last decision"}
+            {over && view.ev_loss_bb > 0 && <span className="total-loss"> · {view.ev_loss_bb.toFixed(2)} bb EV lost this hand</span>}
+          </h2>
+          {(over ? view.grades : [lastGrade]).map((g) => (
+            <DecisionCard key={`${view.id}-${g.idx}`} handId={view.id} grade={g} />
           ))}
         </section>
       )}

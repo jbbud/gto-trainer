@@ -110,6 +110,10 @@ export interface Seat {
 }
 
 export interface PreflopGrade {
+  kind?: "preflop";
+  idx?: number;
+  flagged?: boolean;
+  ev_loss_bb?: null;
   position: string;
   situation: string;
   hand: string[];
@@ -124,6 +128,44 @@ export interface PreflopGrade {
   takeaway: string;
   chart: Record<string, number[]>;
   chart_line: string;
+}
+
+export type PostflopVerdict = "best" | "in_mix" | "small" | "mistake" | "blunder" | "off_range";
+
+export interface PostflopGrade {
+  kind: "postflop";
+  idx: number;
+  flagged: boolean;
+  street: string;
+  position: string;
+  situation: string;
+  hand: string[];
+  hand_class: string;
+  board: string[];
+  actions: string[];
+  freqs: number[] | null;
+  evs_bb: number[] | null;
+  chosen: number;
+  ev_loss_bb: number | null;
+  verdict: PostflopVerdict;
+  verdict_text: string;
+  range_mix: number[];
+  equity: number | null;
+  notice: string;
+  takeaway: string;
+}
+
+export type Grade = PreflopGrade | PostflopGrade;
+
+export interface SolveStatus {
+  key: string;
+  label: string;
+  status: "queued" | "running" | "done" | "error";
+  iteration: number;
+  exploitability_pct: number | null;
+  target_pct: number;
+  seconds: number;
+  error: string | null;
 }
 
 export interface HandResult {
@@ -142,19 +184,39 @@ export interface HandView {
   seed: string;
   settings_found: boolean;
   hero: string;
-  status: "your_turn" | "finished";
+  status: "your_turn" | "finished" | "solving";
+  street: string;
   pot_bb: number;
   board: string[];
   seats: Seat[];
   legal: { index: number; text: string; type: string }[];
   log: { street: string; position: string; text: string; is_hero: boolean }[];
   decisions: number;
-  grades: PreflopGrade[];
+  grades: Grade[];
+  ev_loss_bb: number;
   result: HandResult | null;
+  solve: SolveStatus | null;
   attribution: string | null;
 }
 
 export const handsApi = {
+  flag: (handId: number, idx: number, flagged: boolean) =>
+    call<{ flagged: boolean }>(`/api/hands/${handId}/decisions/${idx}/flag`, {
+      method: "POST",
+      body: JSON.stringify({ flagged }),
+    }),
+  solves: () => call<{ enabled: boolean; active: SolveStatus[] }>("/api/solves"),
+  /** Subscribe to a solve's progress (server-sent events). Returns an unsubscribe function. */
+  watchSolve: (key: string, onUpdate: (s: SolveStatus) => void) => {
+    const es = new EventSource(`/api/solves/${key}/events`);
+    es.onmessage = (e) => {
+      const st = JSON.parse(e.data) as SolveStatus;
+      onUpdate(st);
+      if (st.status === "done" || st.status === "error") es.close();
+    };
+    es.onerror = () => es.close();
+    return () => es.close();
+  },
   create: (code?: string) =>
     call<HandView>("/api/hands", { method: "POST", body: JSON.stringify(code ? { code } : {}) }),
   get: (id: number) => call<HandView>(`/api/hands/${id}`),

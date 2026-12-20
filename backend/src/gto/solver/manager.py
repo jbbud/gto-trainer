@@ -84,6 +84,14 @@ class SolveManager:
             self._changed.notify_all()
             return st
 
+    def snapshot(self) -> list[SolveStatus]:
+        """Queued and running solves, most urgent first."""
+        with self._lock:
+            active = [s for s in self._status.values() if s.status in ("queued", "running")]
+            return sorted(
+                active, key=lambda s: (s.status != "running", self._priority.get(s.key, 0))
+            )
+
     def active_keys(self) -> set[str]:
         with self._lock:
             return {k for k, s in self._status.items() if s.status in ("queued", "running")}

@@ -341,6 +341,12 @@ def hands_router(
             raise HTTPException(404, "no such decision")
         return {"hand_id": hand_id, "idx": idx, "flagged": req.flagged}
 
+    @router.get("/solves")
+    def solves() -> dict[str, Any]:
+        if manager is None:
+            return {"enabled": False, "active": []}
+        return {"enabled": True, "active": [s.to_json() for s in manager.snapshot()]}
+
     @router.get("/solves/{key}")
     def solve_status(key: str) -> dict[str, Any]:
         st = manager.status(key) if manager is not None else None

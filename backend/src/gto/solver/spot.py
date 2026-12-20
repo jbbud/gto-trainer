@@ -80,6 +80,8 @@ class Spot:
     target_pct: float
     chart: str
     line: str
+    line_text: str = ""
+    """Readable preflop line, e.g. 'UTG raise 2bb, CO raise 6bb, UTG call' (not part of the key)."""
 
     @property
     def key(self) -> str:
@@ -98,10 +100,7 @@ class Spot:
 
     @property
     def label(self) -> str:
-        return (
-            f"{POSITIONS[self.oop]} vs {POSITIONS[self.ip]} | {self.line} | "
-            f"{''.join(card_str(c) for c in self.board)}"
-        )
+        return f"{POSITIONS[self.oop]} vs {POSITIONS[self.ip]}: {self.line_text or self.line}"
 
     def spec(self) -> dict[str, object]:
         return {
@@ -121,6 +120,11 @@ def spot_for(state: GameState, target_pct: float = 0.5) -> Spot:
     cid = state.settings.bet_menu.preflop.chart
     assert cid is not None
     line = ".".join(map(str, chart_history(state)))
+    line_text = ", ".join(
+        f"{POSITIONS[r.player]} {r.action.label}"
+        for r in state.history
+        if r.street == "preflop" and r.action.type != "fold"
+    )
     return Spot(
         oop=oop,
         ip=ip,
@@ -132,4 +136,5 @@ def spot_for(state: GameState, target_pct: float = 0.5) -> Spot:
         target_pct=target_pct,
         chart=cid,
         line=line,
+        line_text=line_text,
     )
