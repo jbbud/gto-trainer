@@ -15,7 +15,7 @@ from pathlib import Path
 
 from gto.settings import ScenarioSettings
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[3] / "data" / "gto.sqlite"
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[4] / "data" / "gto.sqlite"  # repo-root data/
 _MIGRATION_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 
 

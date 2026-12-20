@@ -12,8 +12,12 @@ build/
 node_modules/
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 *.db
 /data/
+backend/data/
 .env
 
 # Local design doc (kept private)
