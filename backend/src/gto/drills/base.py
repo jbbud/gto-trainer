@@ -34,6 +34,10 @@ class Question:
     """Speed target; enforced as a hard limit in timed mode."""
     facts: tuple[tuple[str, str], ...] = ()
     cards: dict[str, list[str]] = field(default_factory=dict)
+    notice: str = ""
+    """What in this specific spot should have jumped out (shown after answering)."""
+    takeaway: str = ""
+    """Which decision this number informs and how to use it (shown after answering)."""
 
 
 def choice[T](rng: HashRng, seq: Sequence[T]) -> T:

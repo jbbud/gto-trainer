@@ -5,6 +5,7 @@ from __future__ import annotations
 from fractions import Fraction as F
 
 from gto.drills.base import Question, choice, fmt_bb, fmt_num, pct, steps
+from gto.drills.coach import ALPHA_TABLE, MDF_TABLE, POT_ODDS_TABLE, size_name, spr_bucket
 from gto.rng import HashRng
 from gto.settings import POSITIONS
 
@@ -31,6 +32,15 @@ def _pot_and_bet(rng: HashRng, d: int) -> tuple[F, F]:
     return pot, bet
 
 
+POT_ODDS_USE = (
+    "Use it every time you face a bet: call only if your equity against villain's whole "
+    "betting range (value bets and bluffs, not just the hands that beat you) is above this "
+    "line. On the river that is the whole story. On earlier streets, implied odds (what you "
+    "win later when you hit) lower the bar, while playing out of position or with a hand "
+    "that is often dominated raises it."
+)
+
+
 def pot_odds(rng: HashRng, d: int, seed: int) -> Question:
     target = (10_000, 12_000, 15_000, 18_000, 20_000)[d - 1]
     pot, bet = _pot_and_bet(rng, d)
@@ -52,6 +62,17 @@ def pot_odds(rng: HashRng, d: int, seed: int) -> Question:
             ("Your bet", fmt_bb(hero_bet)),
             ("Raise to", fmt_bb(raise_to)),
         )
+        notice = (
+            f"Your {fmt_bb(hero_bet)} is already in the pot and is sunk: only the extra "
+            f"{fmt_bb(to_call)} you add, against the final pot of {fmt_bb(pot + 2 * raise_to)}, "
+            "matters. That is why calling a raise usually needs less equity than calling a "
+            "fresh bet of the same total size."
+        )
+        takeaway = (
+            POT_ODDS_USE + " When you are raised, villain's range is usually much stronger "
+            "than their betting range, so fewer of your hands clear the line even though the "
+            "price looks good."
+        )
     else:
         need = bet / (pot + 2 * bet)
         prompt = (
@@ -62,7 +83,28 @@ def pot_odds(rng: HashRng, d: int, seed: int) -> Question:
             f"{fmt_num(bet)} / ({fmt_num(pot)} + 2 x {fmt_num(bet)}) = {pct(need):.1f}%."
         )
         facts = (("Pot", fmt_bb(pot)), ("Villain bets", fmt_bb(bet)))
-    return Question("pot_odds", d, seed, prompt, "pct", pct(need), 1, 0.5, 100, expl, target, facts)
+        f = bet / pot
+        notice = (
+            f"Villain made {size_name(bet, pot)} (bet / pot = {float(f):.2f}). Required equity "
+            f"is f / (1 + 2f) = {pct(need):.1f}%. {POT_ODDS_TABLE}"
+        )
+        takeaway = POT_ODDS_USE
+    return Question(
+        "pot_odds",
+        d,
+        seed,
+        prompt,
+        "pct",
+        pct(need),
+        1,
+        0.5,
+        100,
+        expl,
+        target,
+        facts,
+        notice=notice,
+        takeaway=takeaway,
+    )
 
 
 def mdf(rng: HashRng, d: int, seed: int) -> Question:
@@ -78,6 +120,16 @@ def mdf(rng: HashRng, d: int, seed: int) -> Question:
             f"alpha = bet / (pot + bet) = {fmt_num(bet)} / {fmt_num(pot + bet)} = {pct(val):.1f}%."
         )
         facts: Facts = (("Pot", fmt_bb(pot)), ("Your bet", fmt_bb(bet)))
+        notice = (
+            f"You made {size_name(bet, pot)}. Alpha = bet / (pot + bet) = {pct(val):.1f}%, the "
+            f"mirror image of villain's MDF ({100 - pct(val):.1f}%). {ALPHA_TABLE}"
+        )
+        takeaway = (
+            "Use alpha when deciding whether to bluff: estimate how often this villain folds "
+            f"to this size. If you think they fold more than {pct(val):.0f}%, a pure bluff "
+            "profits even with no equity; a semi-bluff (a draw) needs to work even less often. "
+            "Bigger sizes need more folds, so use the smallest size that still gets them."
+        )
     else:
         val = pot / (pot + bet)
         prompt = (
@@ -86,7 +138,44 @@ def mdf(rng: HashRng, d: int, seed: int) -> Question:
         )
         expl = f"MDF = pot / (pot + bet) = {fmt_num(pot)} / {fmt_num(pot + bet)} = {pct(val):.1f}%."
         facts = (("Pot", fmt_bb(pot)), ("Villain bets", fmt_bb(bet)))
-    return Question("mdf", d, seed, prompt, "pct", pct(val), 1, 0.5, 100, expl, target, facts)
+        notice = (
+            f"Villain made {size_name(bet, pot)}. MDF = pot / (pot + bet) = {pct(val):.1f}%: "
+            f"bigger bets let you fold more. {MDF_TABLE}"
+        )
+        takeaway = (
+            "MDF is a whole-range number for when you are defending: if you fold more than "
+            f"{100 - pct(val):.0f}% of your range here, villain profits by betting any two cards. "
+            "Use it to check how much of your range continues (calls plus raises), then fill "
+            "that with your best bluff-catchers (hands that block villain's value and don't block "
+            "their bluffs). It is not a rule for one hand: a single hand calls when its equity "
+            "beats the pot odds. Fold more than MDF says against players who rarely bluff at "
+            "this size, which is most players with big bets."
+        )
+    return Question(
+        "mdf",
+        d,
+        seed,
+        prompt,
+        "pct",
+        pct(val),
+        1,
+        0.5,
+        100,
+        expl,
+        target,
+        facts,
+        notice=notice,
+        takeaway=takeaway,
+    )
+
+
+BLUFF_USE = (
+    "Use it when building a river betting range: count your value hands first, then add "
+    "bluffs up to this proportion, choosing bluffs that block villain's calling hands and "
+    "have no showdown value. Bigger bets allow more bluffs but need stronger value. As the "
+    "caller, flip it: if you think villain bluffs less than this at this size, fold your "
+    "bluff-catchers more; if more, call wider."
+)
 
 
 def bluff_ratio(rng: HashRng, d: int, seed: int) -> Question:
@@ -118,6 +207,13 @@ def bluff_ratio(rng: HashRng, d: int, seed: int) -> Question:
             expl,
             target,
             (*facts, ("Value combos", str(value))),
+            notice=(
+                f"You made {size_name(bet, pot)}. Bluffs per value combo = bet / (pot + bet) = "
+                f"{float(bet / (pot + bet)):.2f}, so {value} value combos support "
+                f"{float(bluffs):.1f} bluffs. Equivalently, bluffs should be {pct(share):.1f}% "
+                "of the betting range: exactly villain's pot odds."
+            ),
+            takeaway=BLUFF_USE,
         )
     prompt = (
         f"River: you bet {fmt_bb(bet)} into {fmt_bb(pot)} with a polarized range. What share "
@@ -128,7 +224,24 @@ def bluff_ratio(rng: HashRng, d: int, seed: int) -> Question:
         f"{fmt_num(pot + 2 * bet)} = {pct(share):.1f}%."
     )
     return Question(
-        "bluff_ratio", d, seed, prompt, "pct", pct(share), 1, 0.5, 100, expl, target, facts
+        "bluff_ratio",
+        d,
+        seed,
+        prompt,
+        "pct",
+        pct(share),
+        1,
+        0.5,
+        100,
+        expl,
+        target,
+        facts,
+        notice=(
+            f"You made {size_name(bet, pot)}. Villain needs {pct(share):.1f}% equity to call, "
+            "and a balanced polarized range gives them exactly that: the bluff share equals "
+            f"villain's pot odds. {POT_ODDS_TABLE}"
+        ),
+        takeaway=BLUFF_USE,
     )
 
 
@@ -151,6 +264,19 @@ def ev(rng: HashRng, d: int, seed: int) -> Question:
             ("Your bet", fmt_bb(bet)),
             ("Fold %", f"{pct(fold):.0f}%"),
         )
+        alpha = bet / (pot + bet)
+        notice = (
+            f"The bluff breaks even when villain folds alpha = bet / (pot + bet) = "
+            f"{pct(alpha):.1f}% of the time. Villain folds {pct(fold):.0f}%, so it "
+            f"{'profits' if val > 0 else 'loses'}. Shortcut: EV = (fold% - alpha) x "
+            f"(pot + bet) = ({pct(fold):.0f}% - {pct(alpha):.1f}%) x {fmt_num(pot + bet)}."
+        )
+        takeaway = (
+            "Use this when a hand cannot win at showdown: checking is worth about 0, so bluff "
+            "when villain's fold rate beats alpha. The gap times the pot tells you how much the "
+            "decision is worth. Hands with some equity when called (semi-bluffs) profit at "
+            "lower fold rates."
+        )
     else:
         eq = steps(rng, F(1, 10), F(7, 10), F(1, 20) if d < 4 else F(1, 100))
         total = pot + bet
@@ -168,8 +294,35 @@ def ev(rng: HashRng, d: int, seed: int) -> Question:
             ("Villain bets", fmt_bb(bet)),
             ("Equity", f"{pct(eq):.0f}%"),
         )
+        need = bet / (pot + 2 * bet)
+        notice = (
+            f"First compare equity with pot odds: you need {pct(need):.1f}% and have "
+            f"{pct(eq):.0f}%, so the call is {'+EV' if val > 0 else '-EV'}. Shortcut: EV = "
+            f"(equity - required) x final pot = ({pct(eq):.0f}% - {pct(need):.1f}%) x "
+            f"{fmt_num(pot + 2 * bet)}."
+        )
+        takeaway = (
+            "Pot odds answer 'can I call?'; EV answers 'how much does it matter?'. This "
+            "trainer grades decisions by EV loss in bb, so a call with equity near the line is "
+            "a small mistake either way, while folding a big equity edge is expensive. This EV "
+            "covers only the current street: draws also earn implied odds, and your real equity "
+            "is against villain's range, not one hand."
+        )
     return Question(
-        "ev", d, seed, prompt, "bb", float(val), 2, 0.1, float(pot + bet), expl, target, facts
+        "ev",
+        d,
+        seed,
+        prompt,
+        "bb",
+        float(val),
+        2,
+        0.1,
+        float(pot + bet),
+        expl,
+        target,
+        facts,
+        notice=notice,
+        takeaway=takeaway,
     )
 
 
@@ -233,6 +386,32 @@ def spr(rng: HashRng, d: int, seed: int) -> Question:
         f"= {float(val):.2f}."
     )
     facts = (("Effective stack", fmt_bb(stack)), ("Action", line_s))
+    label, meaning = spr_bucket(float(val))
+    pot_type = {1: "single-raised", 2: "3-bet", 3: "4-bet"}[level]
+    notice = (
+        f"This {pot_type} pot leaves an SPR of {float(val):.1f}, which is {label}: {meaning} "
+        "Each extra preflop raise shrinks the SPR sharply."
+    )
+    takeaway = (
+        "Use SPR to plan before the flop: it tells you which hands can happily get all-in and "
+        "which should keep the pot small. Low-SPR pots (3-bet and 4-bet pots) reward big pairs "
+        "and top pair; deep single-raised pots reward hands that make the nuts (sets, suited "
+        "connectors). Rough commitment guide: under 4, top pair is enough; 4-8, two pair or "
+        "better; above 10, you usually need a very strong hand to stack off."
+    )
     return Question(
-        "spr", d, seed, prompt, "ratio", float(val), 2, 0.1, float(val), expl, target, facts
+        "spr",
+        d,
+        seed,
+        prompt,
+        "ratio",
+        float(val),
+        2,
+        0.1,
+        float(val),
+        expl,
+        target,
+        facts,
+        notice=notice,
+        takeaway=takeaway,
     )

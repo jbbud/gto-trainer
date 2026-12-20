@@ -31,6 +31,7 @@ def test_generation_is_deterministic_and_well_formed(t: str, d: int, seed: int) 
     assert q == generate(t, d, seed)
     assert (q.type, q.difficulty, q.seed) == (t, d, seed)
     assert q.prompt and q.explanation and q.target_ms > 0
+    assert q.notice and q.takeaway, "every question must coach: what to notice, how to use it"
     assert math.isfinite(q.answer) and q.exact_tol >= 0
     if q.unit == "pct":
         assert 0 <= q.answer <= 100 and q.est_basis == 100

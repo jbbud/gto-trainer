@@ -31,6 +31,7 @@ export function DrillsPage() {
   const [stats, setStats] = useState<StatRow[]>([]);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestId = useRef(0); // ignore responses to superseded question requests
   const nextRef = useRef<HTMLButtonElement>(null);
 
   const refreshStats = useCallback(() => {
@@ -38,19 +39,21 @@ export function DrillsPage() {
   }, []);
 
   const nextQuestion = useCallback(async () => {
+    const id = ++requestId.current;
     setBusy(true);
     setError(null);
     try {
       const q = await api.question(drillType, mode, pinned);
+      if (id !== requestId.current) return; // a newer request (drill/mode/level change) won
       setQuestion(q);
       setResult(null);
       setInput("");
       setInputError(null);
       setStartedAt(performance.now());
     } catch (e) {
-      setError(String(e));
+      if (id === requestId.current) setError(String(e));
     } finally {
-      setBusy(false);
+      if (id === requestId.current) setBusy(false);
     }
   }, [drillType, mode, pinned]);
 
@@ -176,6 +179,12 @@ export function DrillsPage() {
               )}
             </header>
 
+            {current && (
+              <p className="when-used">
+                <span className="label">When this matters:</span> {current.when_used}
+              </p>
+            )}
+
             {question.time_limit_ms !== null && (
               <Countdown
                 startedAt={startedAt}
@@ -249,7 +258,20 @@ export function DrillsPage() {
                   <dt>Next level</dt>
                   <dd>{result.next_difficulty}</dd>
                 </dl>
-                <p className="explanation">{result.explanation}</p>
+                <div className="coach">
+                  <section>
+                    <h3>The math</h3>
+                    <p>{result.explanation}</p>
+                  </section>
+                  <section>
+                    <h3>What to notice</h3>
+                    <p>{result.notice}</p>
+                  </section>
+                  <section>
+                    <h3>How to use it</h3>
+                    <p>{result.takeaway}</p>
+                  </section>
+                </div>
                 <button ref={nextRef} className="primary" onClick={() => void nextQuestion()}>
                   Next question
                 </button>

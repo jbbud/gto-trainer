@@ -20,6 +20,7 @@ def test_catalog(client: TestClient) -> None:
     r = client.get("/api/drills").json()
     assert {d["type"] for d in r["drills"]} >= {"pot_odds", "combos", "hand_equity"}
     assert r["modes"] == ["timed", "estimation", "untimed"]
+    assert all(d["when_used"] for d in r["drills"])
 
 
 def test_question_hides_answer_and_answer_grades(client: TestClient) -> None:
@@ -31,6 +32,7 @@ def test_question_hides_answer_and_answer_grades(client: TestClient) -> None:
     body = {k: q[k] for k in ("type", "difficulty", "seed")} | {"mode": "untimed", "time_ms": 3000}
     good = client.post("/api/drills/answer", json=body | {"answer": truth}).json()
     assert good["correct"] and good["correct_answer"] == pytest.approx(truth)
+    assert good["notice"] and good["takeaway"]
     bad = client.post("/api/drills/answer", json=body | {"answer": truth + 10}).json()
     assert not bad["correct"] and bad["error"] == pytest.approx(10)
 

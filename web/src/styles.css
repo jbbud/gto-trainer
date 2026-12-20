@@ -102,7 +102,12 @@ button.primary:disabled { opacity: 0.6; cursor: default; }
 .result-grid { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 1rem; margin: 0; }
 .result-grid dt { color: var(--muted); }
 .result-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
-.explanation { margin: 0; color: var(--text); }
+.when-used { margin: -0.25rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.when-used .label { color: var(--text); font-weight: 600; }
+.coach { display: grid; gap: 0.75rem; }
+.coach section { border-left: 3px solid var(--border); padding-left: 0.75rem; }
+.coach h3 { margin: 0 0 0.15rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.coach p { margin: 0; }
 .feedback button.primary { justify-self: start; }
 
 .countdown { position: relative; height: 1.4rem; background: var(--panel-2); border-radius: 6px; overflow: hidden; }

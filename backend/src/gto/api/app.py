@@ -41,6 +41,7 @@ class DrillInfo(BaseModel):
     type: str
     name: str
     description: str
+    when_used: str
 
 
 class DrillCatalog(BaseModel):
@@ -89,6 +90,8 @@ class AnswerOut(BaseModel):
     error: float | None
     allowed_error: float
     explanation: str
+    notice: str
+    takeaway: str
     next_difficulty: int
 
 
@@ -158,7 +161,9 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     def catalog() -> DrillCatalog:
         return DrillCatalog(
             drills=[
-                DrillInfo(type=s.type, name=s.name, description=s.description)
+                DrillInfo(
+                    type=s.type, name=s.name, description=s.description, when_used=s.when_used
+                )
                 for s in DRILLS.values()
             ],
             modes=list(MODES),
@@ -219,6 +224,8 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             error=g.error,
             allowed_error=g.allowed_error,
             explanation=q.explanation,
+            notice=q.notice,
+            takeaway=q.takeaway,
             next_difficulty=nd,
         )
 

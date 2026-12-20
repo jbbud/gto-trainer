@@ -7,6 +7,7 @@ export interface DrillInfo {
   type: string;
   name: string;
   description: string;
+  when_used: string;
 }
 
 export interface DrillCatalog {
@@ -38,6 +39,8 @@ export interface AnswerResult {
   error: number | null;
   allowed_error: number;
   explanation: string;
+  notice: string;
+  takeaway: string;
   next_difficulty: number;
 }
 
