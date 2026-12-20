@@ -29,7 +29,12 @@ from gto.drills.grading import (
     grade,
     next_difficulty,
 )
+from gto.game.postflop import PostflopOracle
 from gto.rng import SEED_MAX, new_seed
+from gto.settings import ScenarioSettings
+from gto.solver.client import solver_bin
+from gto.solver.library import SolutionLibrary
+from gto.solver.manager import SolveManager
 
 WEB_DIST = Path(__file__).resolve().parents[4] / "web" / "dist"
 RECENT_LIMIT = 20
@@ -137,9 +142,18 @@ def _question_out(q: Question, mode: Mode) -> QuestionOut:
     )
 
 
-def create_app(db_path: Path | str | None = None) -> FastAPI:
+def create_app(
+    db_path: Path | str | None = None,
+    *,
+    solver: bool = True,
+    default_settings: ScenarioSettings | None = None,
+    target_pct: float = 0.5,
+) -> FastAPI:
+    """``solver=False`` (or no solver binary) makes hands stop at the flop (Stage 2 mode).
+    ``default_settings`` overrides the settings of fresh hands (tests use a tiny tree)."""
     app = FastAPI(title="GTO Trainer", version="0.1")
-    conn = connect(db_path if db_path is not None else db_path_from_env())
+    path = Path(db_path) if db_path is not None else db_path_from_env()
+    conn = connect(path)
     lock = threading.Lock()
     app.state.db = conn
 
@@ -250,7 +264,15 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                 for r in rows
             ]
 
-    app.include_router(hands_router(conn, lock))
+    oracle: PostflopOracle | None = None
+    manager: SolveManager | None = None
+    if solver and solver_bin().exists():
+        sol_dir = (path.parent if str(path) != ":memory:" else Path(".")) / "solutions"
+        library = SolutionLibrary(conn, lock, sol_dir)
+        oracle = PostflopOracle(library, target_pct=target_pct)
+        manager = SolveManager(library)
+    app.state.oracle = oracle
+    app.include_router(hands_router(conn, lock, oracle, manager, default_settings))
 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

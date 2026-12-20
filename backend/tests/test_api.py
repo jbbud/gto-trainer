@@ -12,7 +12,7 @@ from gto.drills import generate
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(tmp_path / "t.sqlite")) as c:
+    with TestClient(create_app(tmp_path / "t.sqlite", solver=False)) as c:
         yield c
 
 

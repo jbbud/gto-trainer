@@ -24,9 +24,11 @@ from gto.solver.spot import Spot, spot_for
 
 
 class NeedsSolve(Exception):
-    def __init__(self, spot: Spot) -> None:
+    def __init__(self, spot: Spot, state: GameState | None = None) -> None:
         super().__init__(f"spot {spot.key} ({spot.label}) is not solved yet")
         self.spot = spot
+        self.state = state
+        """The hand state where play stopped (set by ``gto.game.advance``)."""
 
 
 @dataclass(frozen=True)

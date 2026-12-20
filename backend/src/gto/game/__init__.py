@@ -46,15 +46,21 @@ def _ensure_solved(state: GameState, oracle: PostflopOracle | None) -> None:
 
 def advance(state: GameState, oracle: PostflopOracle | None = None) -> GameState:
     """Let bots act until it is the hero's turn or the hand is over."""
-    while not is_over(state, oracle):
-        _ensure_solved(state, oracle)
-        if state.to_act == state.hero:
-            break
-        if state.street == "preflop":
-            state = apply_action(state, bot_action(state))
-        else:
-            assert oracle is not None
-            state = apply_action(state, oracle.bot_action(state))
+    from gto.game.postflop import NeedsSolve
+
+    try:
+        while not is_over(state, oracle):
+            _ensure_solved(state, oracle)
+            if state.to_act == state.hero:
+                break
+            if state.street == "preflop":
+                state = apply_action(state, bot_action(state))
+            else:
+                assert oracle is not None
+                state = apply_action(state, oracle.bot_action(state))
+    except NeedsSolve as e:
+        e.state = state
+        raise
     return state
 
 
