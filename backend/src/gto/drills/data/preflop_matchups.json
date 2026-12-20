@@ -1,0 +1,438 @@
+{
+ "note": "Exact preflop all-in equity (win + tie/2), full 5-card enumeration.",
+ "generator": "scripts/build_preflop_matchups.py",
+ "matchups": [
+  {
+   "hero": [
+    "Qh",
+    "Qc"
+   ],
+   "villain": [
+    "As",
+    "Kd"
+   ],
+   "category": "pair vs two overcards",
+   "equity": 0.571648
+  },
+  {
+   "hero": [
+    "Qh",
+    "Qc"
+   ],
+   "villain": [
+    "As",
+    "Ks"
+   ],
+   "category": "pair vs two overcards (suited)",
+   "equity": 0.537855
+  },
+  {
+   "hero": [
+    "2c",
+    "2d"
+   ],
+   "villain": [
+    "Ah",
+    "Ks"
+   ],
+   "category": "small pair vs two overcards",
+   "equity": 0.530403
+  },
+  {
+   "hero": [
+    "7c",
+    "7d"
+   ],
+   "villain": [
+    "As",
+    "Ks"
+   ],
+   "category": "pair vs two overcards (suited)",
+   "equity": 0.521209
+  },
+  {
+   "hero": [
+    "Jh",
+    "Jd"
+   ],
+   "villain": [
+    "Ac",
+    "Qc"
+   ],
+   "category": "pair vs two overcards (suited)",
+   "equity": 0.539568
+  },
+  {
+   "hero": [
+    "Ts",
+    "Td"
+   ],
+   "villain": [
+    "Ah",
+    "Jc"
+   ],
+   "category": "pair vs two overcards",
+   "equity": 0.574222
+  },
+  {
+   "hero": [
+    "9s",
+    "9d"
+   ],
+   "villain": [
+    "Ah",
+    "5c"
+   ],
+   "category": "pair vs one overcard",
+   "equity": 0.693411
+  },
+  {
+   "hero": [
+    "Js",
+    "Jd"
+   ],
+   "villain": [
+    "Ah",
+    "2c"
+   ],
+   "category": "pair vs one overcard",
+   "equity": 0.712046
+  },
+  {
+   "hero": [
+    "Ah",
+    "Ad"
+   ],
+   "villain": [
+    "Ks",
+    "Qs"
+   ],
+   "category": "pair vs two undercards (suited)",
+   "equity": 0.823154
+  },
+  {
+   "hero": [
+    "Kh",
+    "Kd"
+   ],
+   "villain": [
+    "7s",
+    "6s"
+   ],
+   "category": "pair vs suited connector",
+   "equity": 0.769735
+  },
+  {
+   "hero": [
+    "Ah",
+    "Ad"
+   ],
+   "villain": [
+    "8s",
+    "7s"
+   ],
+   "category": "aces vs suited connector",
+   "equity": 0.769791
+  },
+  {
+   "hero": [
+    "Jh",
+    "Jd"
+   ],
+   "villain": [
+    "Ts",
+    "9s"
+   ],
+   "category": "pair vs suited connector below",
+   "equity": 0.811438
+  },
+  {
+   "hero": [
+    "8h",
+    "8d"
+   ],
+   "villain": [
+    "7c",
+    "6c"
+   ],
+   "category": "pair vs suited connector below",
+   "equity": 0.809398
+  },
+  {
+   "hero": [
+    "As",
+    "Ah"
+   ],
+   "villain": [
+    "Ks",
+    "Kh"
+   ],
+   "category": "overpair vs underpair",
+   "equity": 0.826366
+  },
+  {
+   "hero": [
+    "Kd",
+    "Kc"
+   ],
+   "villain": [
+    "2h",
+    "2s"
+   ],
+   "category": "big pair vs small pair",
+   "equity": 0.811519
+  },
+  {
+   "hero": [
+    "8s",
+    "8d"
+   ],
+   "villain": [
+    "7h",
+    "7c"
+   ],
+   "category": "pair vs slightly smaller pair",
+   "equity": 0.811294
+  },
+  {
+   "hero": [
+    "As",
+    "Kd"
+   ],
+   "villain": [
+    "Ah",
+    "Qc"
+   ],
+   "category": "domination (kicker)",
+   "equity": 0.740161
+  },
+  {
+   "hero": [
+    "As",
+    "Ks"
+   ],
+   "villain": [
+    "Ad",
+    "Jd"
+   ],
+   "category": "domination, both suited",
+   "equity": 0.710101
+  },
+  {
+   "hero": [
+    "Ks",
+    "Qd"
+   ],
+   "villain": [
+    "Kh",
+    "Jc"
+   ],
+   "category": "domination (kicker)",
+   "equity": 0.735868
+  },
+  {
+   "hero": [
+    "Ah",
+    "Td"
+   ],
+   "villain": [
+    "Th",
+    "9c"
+   ],
+   "category": "domination (shared ten)",
+   "equity": 0.721287
+  },
+  {
+   "hero": [
+    "Ah",
+    "Kd"
+   ],
+   "villain": [
+    "Kc",
+    "2c"
+   ],
+   "category": "domination (shared king)",
+   "equity": 0.726443
+  },
+  {
+   "hero": [
+    "Ah",
+    "Kd"
+   ],
+   "villain": [
+    "7c",
+    "6c"
+   ],
+   "category": "two overs vs suited connector",
+   "equity": 0.577456
+  },
+  {
+   "hero": [
+    "As",
+    "Kd"
+   ],
+   "villain": [
+    "Jh",
+    "Th"
+   ],
+   "category": "two overs vs suited connector",
+   "equity": 0.588201
+  },
+  {
+   "hero": [
+    "As",
+    "Qd"
+   ],
+   "villain": [
+    "Kh",
+    "Jc"
+   ],
+   "category": "high card vs two middles",
+   "equity": 0.625621
+  },
+  {
+   "hero": [
+    "Ah",
+    "2d"
+   ],
+   "villain": [
+    "Ks",
+    "Qc"
+   ],
+   "category": "ace-rag vs two broadways",
+   "equity": 0.577194
+  },
+  {
+   "hero": [
+    "Ah",
+    "Kh"
+   ],
+   "villain": [
+    "Ad",
+    "Ks"
+   ],
+   "category": "same hand, one suited",
+   "equity": 0.524921
+  },
+  {
+   "hero": [
+    "Ah",
+    "Kd"
+   ],
+   "villain": [
+    "As",
+    "Kc"
+   ],
+   "category": "identical hands",
+   "equity": 0.5
+  },
+  {
+   "hero": [
+    "5s",
+    "4s"
+   ],
+   "villain": [
+    "Ah",
+    "Kd"
+   ],
+   "category": "suited connector vs AK",
+   "equity": 0.419108
+  },
+  {
+   "hero": [
+    "6c",
+    "6d"
+   ],
+   "villain": [
+    "5h",
+    "4h"
+   ],
+   "category": "pair vs suited connector below",
+   "equity": 0.804506
+  },
+  {
+   "hero": [
+    "Ts",
+    "Td"
+   ],
+   "villain": [
+    "Ah",
+    "9h"
+   ],
+   "category": "pair vs overcard + undercard suited",
+   "equity": 0.68256
+  },
+  {
+   "hero": [
+    "Ks",
+    "Js"
+   ],
+   "villain": [
+    "Qh",
+    "Th"
+   ],
+   "category": "suited broadway vs suited broadway",
+   "equity": 0.608121
+  },
+  {
+   "hero": [
+    "Ah",
+    "Qh"
+   ],
+   "villain": [
+    "Js",
+    "Jc"
+   ],
+   "category": "AQs vs jacks",
+   "equity": 0.460432
+  },
+  {
+   "hero": [
+    "9h",
+    "8h"
+   ],
+   "villain": [
+    "Ac",
+    "2c"
+   ],
+   "category": "suited connector vs suited ace",
+   "equity": 0.457913
+  },
+  {
+   "hero": [
+    "Ah",
+    "Jd"
+   ],
+   "villain": [
+    "Ks",
+    "Kc"
+   ],
+   "category": "ace-jack vs kings",
+   "equity": 0.287782
+  },
+  {
+   "hero": [
+    "Qs",
+    "Js"
+   ],
+   "villain": [
+    "Ah",
+    "Ac"
+   ],
+   "category": "suited connector vs aces",
+   "equity": 0.197007
+  },
+  {
+   "hero": [
+    "7h",
+    "2d"
+   ],
+   "villain": [
+    "As",
+    "Ad"
+   ],
+   "category": "worst hand vs aces",
+   "equity": 0.118063
+  }
+ ]
+}

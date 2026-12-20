@@ -29,3 +29,39 @@ def evaluate(cards: Sequence[Card]) -> int:
 def hand_type(strength: int) -> str:
     """Category name such as 'Two Pair' or 'Straight Flush'."""
     return str(eval7.handtype(strength))
+
+
+def equity_vs_hand(
+    hero: Sequence[Card],
+    villain: Sequence[Card],
+    board: Sequence[Card],
+    *,
+    allow_slow: bool = False,
+) -> float:
+    """Exact all-in equity of ``hero`` vs ``villain`` (win + tie/2) by full enumeration.
+
+    Flop/turn/river boards are fast (<= 990 runouts). Preflop (1.7M runouts, ~3 s) needs
+    ``allow_slow=True``; drills use a precomputed table instead.
+    """
+    from itertools import combinations
+
+    dead = (*hero, *villain, *board)
+    if len(set(dead)) != len(dead) or len(hero) != 2 or len(villain) != 2:
+        raise ValueError("need two distinct 2-card hands and a board without duplicates")
+    if len(board) not in (0, 3, 4, 5):
+        raise ValueError("board must have 0, 3, 4 or 5 cards")
+    if len(board) == 0 and not allow_slow:
+        raise ValueError("preflop enumeration is slow; pass allow_slow=True")
+    h = [_E7[c] for c in hero]
+    v = [_E7[c] for c in villain]
+    b = [_E7[c] for c in board]
+    rest = [_E7[c] for c in range(52) if c not in dead]
+    ev = eval7.evaluate
+    score = 0
+    n = 0
+    for run in combinations(rest, 5 - len(board)):
+        full = b + list(run)
+        x, y = ev(h + full), ev(v + full)
+        score += 2 if x > y else (1 if x == y else 0)
+        n += 1
+    return score / (2 * n)
