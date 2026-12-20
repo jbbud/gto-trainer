@@ -93,3 +93,78 @@ export const api = {
     }),
   stats: () => call<StatRow[]>("/api/drills/stats"),
 };
+
+// --- hands (Stage 2 table) ---------------------------------------------------------------
+
+export type Verdict = "best" | "in_mix" | "mistake" | "forced" | "off_chart";
+
+export interface Seat {
+  position: string;
+  is_hero: boolean;
+  stack_bb: number;
+  bet_bb: number;
+  folded: boolean;
+  all_in: boolean;
+  cards: string[] | null;
+  to_act: boolean;
+}
+
+export interface PreflopGrade {
+  position: string;
+  situation: string;
+  hand: string[];
+  hand_class: string;
+  actions: string[];
+  freqs: number[] | null;
+  chosen: number;
+  verdict: Verdict;
+  verdict_text: string;
+  range_mix: number[];
+  notice: string;
+  takeaway: string;
+  chart: Record<string, number[]>;
+  chart_line: string;
+}
+
+export interface HandResult {
+  kind: "flop" | "showdown" | "fold";
+  text: string;
+  hero_folded: boolean;
+  hero_net_bb?: number;
+  flop_equity?: number;
+  allin_equity?: number;
+  villain?: string;
+}
+
+export interface HandView {
+  id: number;
+  code: string;
+  seed: string;
+  settings_found: boolean;
+  hero: string;
+  status: "your_turn" | "finished";
+  pot_bb: number;
+  board: string[];
+  seats: Seat[];
+  legal: { index: number; text: string; type: string }[];
+  log: { street: string; position: string; text: string; is_hero: boolean }[];
+  decisions: number;
+  grades: PreflopGrade[];
+  result: HandResult | null;
+  attribution: string | null;
+}
+
+export const handsApi = {
+  create: (code?: string) =>
+    call<HandView>("/api/hands", { method: "POST", body: JSON.stringify(code ? { code } : {}) }),
+  get: (id: number) => call<HandView>(`/api/hands/${id}`),
+  act: (view: HandView, index: number, acceptThresholdPct: number) =>
+    call<HandView>(`/api/hands/${view.id}/act`, {
+      method: "POST",
+      body: JSON.stringify({
+        index,
+        decision: view.decisions,
+        accept_threshold_pct: acceptThresholdPct,
+      }),
+    }),
+};

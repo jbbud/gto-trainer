@@ -183,7 +183,7 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
     if freqs is None:
         verdict: Verdict = "off_chart"
         vtext = (
-            f"Off the chart: an earlier choice took {cls} somewhere the chart never goes with "
+            f"An earlier choice took {cls} somewhere the chart never goes with "
             "it, so there is no chart answer for this decision (not counted as a mistake)."
         )
     else:
@@ -191,18 +191,15 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         best = max(range(len(freqs)), key=lambda i: freqs[i])
         if chosen == best or f >= freqs[best] - 1e-9:
             verdict = "best"
-            vtext = f"Matches the chart: {cls} here plays {plays}."
+            vtext = f"{cls} here plays {plays}."
         elif f * 100 >= threshold_pct:
             verdict = "in_mix"
-            vtext = (
-                f"Fine: {names[chosen]} is part of the mix ({_pct(f)}). The chart plays {plays}."
-            )
+            vtext = f"{names[chosen]} is part of the mix ({_pct(f)}). The chart plays {plays}."
         else:
             verdict = "mistake"
             how_often = "never" if f == 0 else f"only {_pct(f)} of the time"
             vtext = (
-                f"Mistake: the chart {how_often} chooses {names[chosen]} with {cls} here. "
-                f"It plays {plays}."
+                f"The chart {how_often} chooses {names[chosen]} with {cls} here. It plays {plays}."
             )
 
     # --- what to notice -------------------------------------------------------------------
