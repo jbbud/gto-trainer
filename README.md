@@ -1,6 +1,6 @@
 # GTO Trainer
 
-Personal 6-max NLHE GTO training platform. See `DESIGN.md` for the design and `PROGRESS.md` for status.
+Personal 6-max NLHE GTO training platform. See `PROGRESS.md` for status. (The design doc, `DESIGN.md`, is kept local and not tracked; code comments refer to its sections.)
 
 ## Backend
 

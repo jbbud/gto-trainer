@@ -13,3 +13,6 @@ node_modules/
 *.sqlite3
 *.db
 .env
+
+# Local design doc (kept private)
+DESIGN.md
