@@ -24,6 +24,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from gto.charts import CHART_SETS, DEFAULT_CHART
+
 SETTINGS_SCHEMA_VERSION: Literal[1] = 1
 
 POSITIONS: tuple[str, ...] = ("UTG", "HJ", "CO", "BTN", "SB", "BB")
@@ -76,6 +78,10 @@ class TableSettings(_Model):
 
 
 class PreflopMenu(_Model):
+    chart: str | None = DEFAULT_CHART
+    """Preflop chart set (gto.charts). When set, preflop legal actions are exactly the chart's
+    actions at each node (forced fold where the chart has no node) and the size fields below
+    are unused. None = generic menu from the size fields (used by engine tests)."""
     open: tuple[BetSize, ...] = ("2.5bb",)
     sb_open: tuple[BetSize, ...] = ("3bb",)
     three_bet_ip: tuple[BetSize, ...] = ("3x",)
@@ -85,6 +91,12 @@ class PreflopMenu(_Model):
     allin: bool = True
     limp: bool = False
     """If False, first-in players (including SB) may only fold or raise."""
+
+    @model_validator(mode="after")
+    def _known_chart(self) -> PreflopMenu:
+        if self.chart is not None and self.chart not in CHART_SETS:
+            raise ValueError(f"unknown chart set {self.chart!r}; known: {sorted(CHART_SETS)}")
+        return self
 
 
 class StreetMenu(_Model):
@@ -179,6 +191,20 @@ class ScenarioSettings(_Model):
     hero: HeroSettings = HeroSettings()
     bots: BotSettings = BotSettings()
     scenario: ScenarioKnobs = ScenarioKnobs()
+
+    @model_validator(mode="after")
+    def _chart_matches_table(self) -> ScenarioSettings:
+        chart = self.bet_menu.preflop.chart
+        if chart is not None:
+            g, t = CHART_SETS[chart].game, self.table
+            have = (t.players, t.sb, t.bb, t.ante, t.stack)
+            if have != (g.players, g.sb, g.bb, g.ante, g.stack):
+                raise ValueError(
+                    f"chart {chart} is for players={g.players} sb={g.sb} bb={g.bb} "
+                    f"ante={g.ante} stack={g.stack}; set bet_menu.preflop.chart to null to "
+                    "use other table settings"
+                )
+        return self
 
     def to_json_obj(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True)

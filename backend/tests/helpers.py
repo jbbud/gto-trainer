@@ -8,8 +8,18 @@ from gto.settings import POSITIONS, ScenarioSettings
 UTG, HJ, CO, BTN, SB, BB = range(6)
 
 
+def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for k, v in patch.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def settings(**patch: Any) -> ScenarioSettings:
-    return ScenarioSettings.model_validate(patch)
+    """Generic bet-menu settings (no preflop chart) unless the patch sets a chart."""
+    return ScenarioSettings.model_validate(
+        _merge({"bet_menu": {"preflop": {"chart": None}}}, patch)
+    )
 
 
 def fold() -> Action:

@@ -22,7 +22,7 @@ def scenario_settings(draw: st.DrawFn) -> ScenarioSettings:
         {
             "table": {"ante": draw(st.sampled_from([0, 0, 10]))},
             "bet_menu": {
-                "preflop": {"limp": draw(st.booleans())},
+                "preflop": {"limp": draw(st.booleans()), "chart": None},
                 "raise_cap": draw(st.sampled_from([None, 0, 1, 2])),
                 "allin_threshold_pct": draw(st.sampled_from([None, 20, 67])),
             },
@@ -91,9 +91,9 @@ def check_invariants(s: GameState) -> None:
         assert s.current_bet < a.to <= max_to
         if a.to < max_to:
             assert a.to >= s.current_bet + s.min_raise
-            assert a.label != "a"
+            assert a.label not in ("a", "allin")
         else:
-            assert a.label == "a"
+            assert a.label in ("a", "allin")
         assert (a.type == "bet") == (s.current_bet == 0)
     for a in acts:
         if a.type == "call":
@@ -133,7 +133,8 @@ def test_random_hands_keep_invariants(
 def test_json_roundtrip_at_every_decision_point(
     seed: int, stacks: list[int] | None, data: st.DataObject
 ) -> None:
-    s = new_hand(ScenarioSettings(), seed, stacks=stacks)
+    generic = ScenarioSettings.model_validate({"bet_menu": {"preflop": {"chart": None}}})
+    s = new_hand(generic, seed, stacks=stacks)
     while True:
         wire = json.loads(json.dumps(state_to_json(s)))
         assert state_from_json(wire) == s
@@ -141,3 +142,22 @@ def test_json_roundtrip_at_every_decision_point(
             break
         acts = legal_actions(s)
         s = apply_action(s, acts[data.draw(st.integers(0, len(acts) - 1))])
+
+
+@settings(max_examples=200, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(seed=st.integers(0, SEED_MAX), data=st.data())
+def test_chart_mode_random_hands_keep_invariants(seed: int, data: st.DataObject) -> None:
+    """Default settings (Leakproof chart preflop, generic menu postflop), played to the end."""
+    s = new_hand(ScenarioSettings(), seed)
+    check_invariants(s)
+    for _ in range(MAX_STEPS):
+        if s.is_terminal:
+            break
+        acts = legal_actions(s)
+        s = apply_action(s, acts[data.draw(st.integers(0, len(acts) - 1))])
+        check_invariants(s)
+        if s.street != "preflop":
+            assert sum(not f for f in s.folded) <= 2
+    assert s.is_terminal
+    wire = json.loads(json.dumps(state_to_json(s)))
+    assert state_from_json(wire) == s

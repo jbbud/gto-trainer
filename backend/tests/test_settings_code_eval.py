@@ -27,12 +27,14 @@ def test_default_settings_roundtrip_and_hash_stable() -> None:
 def test_golden_default_settings_hash() -> None:
     # Pins the canonical form of default settings. Changing defaults changes this on purpose;
     # old hands keep their own stored settings so they still resolve.
-    assert ScenarioSettings().hash_hex() == "75fbd6ef9bb51b05"
+    assert ScenarioSettings().hash_hex() == "118a2ed97e830b72"
 
 
 def test_hash_changes_with_hashed_fields_only() -> None:
     base = ScenarioSettings()
-    deeper = ScenarioSettings.model_validate({"table": {"stack": 20_000}})
+    deeper = ScenarioSettings.model_validate(
+        {"table": {"stack": 20_000}, "bet_menu": {"preflop": {"chart": None}}}
+    )
     assert base.hash_bytes() != deeper.hash_bytes()
     # UserPrefs are a separate object and never feed the hash.
     assert UserPrefs(feedback_mode="review") != UserPrefs()
@@ -86,7 +88,9 @@ def test_code_tolerates_lookalikes_and_rejects_typos() -> None:
 
 
 def test_resolve_code_lookup_and_fallback() -> None:
-    s = ScenarioSettings.model_validate({"table": {"stack": 15_000}})
+    s = ScenarioSettings.model_validate(
+        {"table": {"stack": 15_000}, "bet_menu": {"preflop": {"chart": None}}}
+    )
     code = encode_for(42, s)
     store = {s.hash_bytes(): s}
     r = resolve_code(code, store.get)

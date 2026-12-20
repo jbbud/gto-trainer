@@ -17,7 +17,9 @@ def test_migrations_create_schema_and_are_idempotent() -> None:
 
 def test_settings_store_roundtrip(tmp_path) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "x.sqlite"
-    s = ScenarioSettings.model_validate({"table": {"stack": 12_345}})
+    s = ScenarioSettings.model_validate(
+        {"table": {"stack": 12_345}, "bet_menu": {"preflop": {"chart": None}}}
+    )
     put_settings(connect(path), s)
     put_settings(connect(path), s)  # idempotent
     assert get_settings(connect(path), s.hash_bytes()) == s

@@ -84,6 +84,8 @@ def new_hand(
     start = tuple(stacks) if stacks is not None else (t.stack,) * N_PLAYERS
     if len(start) != N_PLAYERS or any(s <= 0 for s in start):
         raise ValueError("need 6 positive starting stacks")
+    if settings.bet_menu.preflop.chart is not None and any(s != t.stack for s in start):
+        raise ValueError("a preflop chart fixes the stacks; use chart=None for custom stacks")
     deck = deal_deck(seed, deck_attempt)
     hole = tuple((deck[2 * i], deck[2 * i + 1]) for i in range(N_PLAYERS))
 
@@ -161,10 +163,18 @@ def _can_raise(state: GameState, p: int) -> bool:
 
 
 def legal_actions(state: GameState) -> list[Action]:
-    """All menu-legal actions for the player to act, in canonical order."""
+    """All menu-legal actions for the player to act, in canonical order.
+
+    Preflop with a chart set, these are exactly the chart's actions at this node (see
+    ``preflop_tree``); otherwise they come from the bet-menu size rules.
+    """
     p = state.to_act
     if p is None:
         return []
+    if state.street == "preflop" and state.settings.bet_menu.preflop.chart is not None:
+        from gto.engine.preflop_tree import chart_actions
+
+        return chart_actions(state)
     sc = state.street_committed[p]
     to_call = state.current_bet - sc
     out: list[Action] = []

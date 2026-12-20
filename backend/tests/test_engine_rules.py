@@ -8,7 +8,7 @@ from gto.engine.pots import Pot, award, build_pots
 from gto.engine.rules import deal_deck
 from tests.helpers import BB, BTN, CO, HJ, SB, UTG, act, settings, summary
 
-S = settings()
+S = settings()  # generic menu; chart mode is tested in test_charts.py
 
 
 def test_blinds_and_first_action() -> None:
