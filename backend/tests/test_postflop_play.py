@@ -75,6 +75,10 @@ def test_solve_and_play_postflop(oracle: PostflopOracle) -> None:
         legal = legal_actions(s)
         a = legal[len(legal) // 2]
         g = grade_postflop(oracle, s, a)
+        assert g.evs_bb is not None
+        best = legal[max(range(len(legal)), key=lambda i: g.evs_bb[i])]  # type: ignore[index]
+        gb = grade_postflop(oracle, s, best)
+        assert gb.ev_loss_bb == 0 and gb.verdict == "best"  # DESIGN 13: best action loses 0
         assert g.freqs is not None and abs(sum(g.freqs) - 1) < 1e-3
         assert g.ev_loss_bb is not None and g.ev_loss_bb >= 0
         assert g.notice and g.takeaway and g.verdict_text

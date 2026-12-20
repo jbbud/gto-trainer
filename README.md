@@ -23,9 +23,16 @@ Build the web UI once, then the backend serves it at http://127.0.0.1:8765.
 **From WSL (recommended; where this is developed and tested):**
 
 ```bash
+# once: build the postflop solver (Rust; needs rustup). Without it, hands stop at the flop.
+cd solver && CARGO_TARGET_DIR=~/.cache/gto-trainer/solver-target cargo build --release && cd ..
 cd web && npm install && npm run build && cd ..
 cd backend && uv run uvicorn gto.api.app:create_app --factory --port 8765
 ```
+
+Solved flops are cached in `data/solutions/` (least recently used beyond 10 GB are deleted).
+A new flop takes ~3 minutes to solve on this machine; upcoming hands are solved in the
+background while you play, so you rarely wait. Set `GTO_SOLVER_BIN` to use a solver binary
+elsewhere.
 
 **From Windows PowerShell:** `uv` must be installed on Windows itself (a WSL install is
 invisible to PowerShell), and the Windows environment must live in its own folder:

@@ -38,6 +38,33 @@
 - **Table UI**: six seats, menu-only buttons, action log, hand codes, learning/review modes, grade cards with frequency bars and a 13×13 range grid. CC BY credit in the footer.
 - **Tests**: 107 backend tests (including the exhaustive tree walk, chart-mode property tests, bot convergence, and hands API flows) + 6 web tests. The UI was driven in headless Chromium (learning and review modes).
 
+## Done — Stage 3 (postflop solver, bots, grading, review)
+- **License**: the repo is AGPL-3.0-or-later (required by the solver); Leakproof data stays CC BY 4.0.
+- **Solver** (`solver/`): JSON-lines CLI around b-inary/postflop-solver.
+  - Pinned to rev `9d1509f`, with bincode pinned to 2.0.0-rc.3, the version upstream was written against.
+  - Commands: tree, memory, solve (streams progress), query.
+  - Upstream development has been suspended since Oct 2023; TexasSolver's repos are gone.
+- **Tree port** (`gto.solver.tree`): an exact Python port of the solver's action-tree construction, verified node by node against the Rust tree. With `bet_menu.postflop="solver"` (default), postflop legal actions are exactly the solved tree's.
+- **Spots and library** (`gto.solver.spot/library/manager`):
+  - Ranges come from the chart lines actually taken.
+  - Boards are canonicalized by suit, so one solve covers up to 24 flops.
+  - Keyed by chart, line, board, tree and target. Solved on demand with progress over SSE.
+  - Separate solve/query processes; urgent spots jump the prefetch queue.
+  - 10 GB LRU cache that never evicts queued or flagged spots.
+- **Lookahead** (`gto.game.lookahead`): fresh hands come from pre-generated seeds. Each upcoming hand's flop spot (assuming you play the chart's top action) is solved in the background.
+- **Postflop bots and grading** (`gto.game.postflop`):
+  - Bots sample the solver strategy for their combo with the node-keyed draw.
+  - Your decisions are graded by EV loss in bb (best / in the mix / small / mistake / blunder / not graded if off-range), with coaching built from the solver output: equity vs range, the price, SPR, how the range plays, and the EV of each option.
+  - A hand ends for you as soon as you fold.
+- **UI**: postflop play, solving panel, solver status line, postflop grade cards (frequencies and EVs), flags, EV lost per hand and per session.
+- **Tests**: 113 backend tests. They include:
+  - a tree port vs Rust comparison;
+  - a real tiny solve with a full hand replay;
+  - the API solve → play → flag flow;
+  - lookahead prediction, priority, and LRU eviction.
+
+  The UI was driven in headless Chromium (solving panel, postflop grades, flags).
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -46,11 +73,13 @@
 - Preflop hand-vs-hand uses a curated table rather than arbitrary hands (exact enumeration is too slow to compute live).
 - Stage 2: chart source Leakproof (committed, CC BY); hands stop at the flop until Stage 3. The default preflop sizes now come from the chart: opens UTG/HJ 2bb, CO/BTN 2.5bb, SB 3bb; 3-bets 3x IP, 4.5x SB, 5.5x BB; 4-bets 2.1x IP / 2.65x OOP; then all-in. The default settings hash changed (no hands were stored before).
 - v1 limitation from the chart: no squeezes, cold-calls of 3-bets, or overcalls (forced folds, shown as "not graded").
+- Stage 3: postflop menu is the benchmarked "middle" tree (flop 33/75%, turn 66%, river 75%, 3x raises, all-ins by threshold; 3.3 min / 2.6 GB / 545 MB per flop vs 17.7 min / 7.3 GB / 1.4 GB for DESIGN's two-size menu). Random flops rarely repeat (8.5% after 20k simulated hands), so background lookahead solving replaces an overnight flop library for normal play.
 
 ## Next
-- **Stage 3**: postflop solver wrapper (check the postflop-solver licence: AGPL-3.0, and development suspended in Oct 2023; fallback TexasSolver), spot library/cache, postflop bots, EV-loss grading, review mode, flagging.
+- **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
+- Stage 6 (later): replay flagged decisions as drills; the cache already keeps flagged spots.
 
 ## Open questions
-- WSL sees ~15 GB RAM; DESIGN.md assumes 32 GB+ for flop solves. Raise `memory=` in `.wslconfig` before Stage 3.
-- Postflop `raise_cap` vs the solver's tree config (Stage 3).
+- `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).
+- Solve accuracy target is 0.5% of pot. Single-hand EV loss is noisy and only as good as the tree abstraction (DESIGN §8 caveat). Postflop grading needs your hand in the chart range, so off-chart preflop play is not graded postflop.
 - Heads-up-postflop resampling bias (DESIGN.md §14).
