@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from gto.api.hands import hands_router
 from gto.db import connect, db_path_from_env
 from gto.drills import DRILLS, GENERATOR_VERSION, generate
 from gto.drills.base import MAX_DIFFICULTY, MIN_DIFFICULTY, Question
@@ -248,6 +249,8 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
                 )
                 for r in rows
             ]
+
+    app.include_router(hands_router(conn, lock))
 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

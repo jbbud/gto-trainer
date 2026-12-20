@@ -13,6 +13,7 @@ from collections.abc import Sequence
 import eval7
 
 from gto.cards import Card, card_str
+from gto.rng import HashRng
 
 _E7 = tuple(eval7.Card(card_str(c)) for c in range(52))
 
@@ -64,4 +65,28 @@ def equity_vs_hand(
         x, y = ev(h + full), ev(v + full)
         score += 2 if x > y else (1 if x == y else 0)
         n += 1
+    return score / (2 * n)
+
+
+def equity_vs_hand_sampled(
+    hero: Sequence[Card], villain: Sequence[Card], board: Sequence[Card], n: int, rng: HashRng
+) -> float:
+    """Monte Carlo equity with an explicit seeded generator (for preflop, where exact
+    enumeration takes seconds). Deterministic for a given generator state."""
+    dead = {*hero, *villain, *board}
+    rest = [c for c in range(52) if c not in dead]
+    need = 5 - len(board)
+    h = [_E7[c] for c in hero]
+    v = [_E7[c] for c in villain]
+    b = [_E7[c] for c in board]
+    ev = eval7.evaluate
+    score = 0
+    for _ in range(n):
+        # partial Fisher-Yates: draw ``need`` distinct cards
+        for i in range(need):
+            j = i + rng.randbelow(len(rest) - i)
+            rest[i], rest[j] = rest[j], rest[i]
+        full = b + [_E7[c] for c in rest[:need]]
+        x, y = ev(h + full), ev(v + full)
+        score += 2 if x > y else (1 if x == y else 0)
     return score / (2 * n)
