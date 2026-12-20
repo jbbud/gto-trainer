@@ -27,6 +27,7 @@ packages = ["src/gto"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:eval7.*"]
 
 [tool.ruff]
 line-length = 100
@@ -39,6 +40,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 python_version = "3.12"
 strict = true
 files = ["src"]
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["eval7", "treys"]
