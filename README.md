@@ -68,6 +68,15 @@ print(legal_actions(s))
 print(encode_for(12345, cfg))   # shareable hand code
 ```
 
+## License
+
+Copyright (C) 2026 the GTO Trainer contributors. This program is free software: you can
+redistribute it and/or modify it under the terms of the GNU Affero General Public License,
+version 3 or (at your option) any later version. See `LICENSE`. The postflop solver it builds
+on (b-inary/postflop-solver) is AGPL-3.0-or-later.
+
+The vendored preflop chart data keeps its own license (CC BY 4.0, below).
+
 ## Credits
 
 Preflop ranges: Leakproof 6max-100bb-norake 1.0.0
