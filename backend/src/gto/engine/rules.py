@@ -175,6 +175,10 @@ def legal_actions(state: GameState) -> list[Action]:
         from gto.engine.preflop_tree import chart_actions
 
         return chart_actions(state)
+    if state.street != "preflop" and state.settings.bet_menu.postflop == "solver":
+        from gto.engine.postflop_tree import solver_actions
+
+        return solver_actions(state)
     sc = state.street_committed[p]
     to_call = state.current_bet - sc
     out: list[Action] = []

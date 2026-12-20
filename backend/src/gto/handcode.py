@@ -98,7 +98,8 @@ def resolve_code(code: str, lookup: Callable[[bytes], ScenarioSettings | None]) 
     hc = decode(code)
     settings = lookup(hc.settings_hash)
     if settings is not None:
-        if settings.hash_bytes() != hc.settings_hash:
-            raise HandCodeError("settings returned by lookup do not match the code's hash")
+        # Not re-hashed on purpose: settings stored under an older schema gain new fields
+        # (with their defaults) when parsed, which changes the hash; the lookup key is what
+        # identifies them.
         return ResolvedCode(hc.seed, settings, True)
     return ResolvedCode(hc.seed, ScenarioSettings(), False)

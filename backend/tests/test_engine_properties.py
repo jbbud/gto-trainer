@@ -23,6 +23,7 @@ def scenario_settings(draw: st.DrawFn) -> ScenarioSettings:
             "table": {"ante": draw(st.sampled_from([0, 0, 10]))},
             "bet_menu": {
                 "preflop": {"limp": draw(st.booleans()), "chart": None},
+                "postflop": "menu",
                 "raise_cap": draw(st.sampled_from([None, 0, 1, 2])),
                 "allin_threshold_pct": draw(st.sampled_from([None, 20, 67])),
             },
@@ -89,11 +90,12 @@ def check_invariants(s: GameState) -> None:
     for a in aggressive:
         assert a.to is not None and a.label is not None
         assert s.current_bet < a.to <= max_to
+        is_allin_label = a.label in ("a", "allin") or a.label.startswith("allin ")
         if a.to < max_to:
             assert a.to >= s.current_bet + s.min_raise
-            assert a.label not in ("a", "allin")
+            assert not is_allin_label
         else:
-            assert a.label in ("a", "allin")
+            assert is_allin_label
         assert (a.type == "bet") == (s.current_bet == 0)
     for a in acts:
         if a.type == "call":
@@ -133,7 +135,9 @@ def test_random_hands_keep_invariants(
 def test_json_roundtrip_at_every_decision_point(
     seed: int, stacks: list[int] | None, data: st.DataObject
 ) -> None:
-    generic = ScenarioSettings.model_validate({"bet_menu": {"preflop": {"chart": None}}})
+    generic = ScenarioSettings.model_validate(
+        {"bet_menu": {"preflop": {"chart": None}, "postflop": "menu"}}
+    )
     s = new_hand(generic, seed, stacks=stacks)
     while True:
         wire = json.loads(json.dumps(state_to_json(s)))

@@ -16,9 +16,18 @@ def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def settings(**patch: Any) -> ScenarioSettings:
-    """Generic bet-menu settings (no preflop chart) unless the patch sets a chart."""
+    """Generic bet-menu settings (no chart, engine size rules postflop) unless patched."""
     return ScenarioSettings.model_validate(
-        _merge({"bet_menu": {"preflop": {"chart": None}}}, patch)
+        _merge(
+            {
+                "bet_menu": {
+                    "preflop": {"chart": None},
+                    "postflop": "menu",
+                    "allin_threshold_pct": None,
+                }
+            },
+            patch,
+        )
     )
 
 

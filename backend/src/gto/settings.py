@@ -110,11 +110,33 @@ class BetMenu(_Model):
     flop: StreetMenu = StreetMenu(bet=("33%", "75%"))
     turn: StreetMenu = StreetMenu(bet=("50%", "100%"))
     river: StreetMenu = StreetMenu(bet=("50%", "100%"))
+    postflop: Literal["solver", "menu"] = "solver"
+    """"solver": postflop legal actions are exactly the postflop solver's action tree built
+    from the street menus below (gto.solver.tree), so every action maps to a solved node.
+    "menu": the engine's own generic size rules (engine tests)."""
     raise_cap: int | None = Field(None, ge=0)
-    """Postflop: after this many raises on a street only all-in remains (if enabled)."""
-    allin_threshold_pct: int | None = Field(None, ge=0)
-    """If set, a bet/raise is converted to all-in when the stack left behind after it is
-    called would be <= this percent of the pot (i.e. SPR <= pct/100)."""
+    """Menu mode only: after this many raises on a street only all-in remains."""
+    allin_threshold_pct: int | None = Field(15, ge=0)
+    """Force all-in when the stack left behind after the bet is called would be <= this
+    percent of the pot (solver: force_allin_threshold = pct / 100)."""
+    add_allin_threshold_pct: int = Field(150, ge=0)
+    """Solver mode: offer all-in when it is at most this percent of the pot."""
+    merging_threshold_pct: int = Field(10, ge=0)
+    """Solver mode: merge bet sizes closer than this (PioSOLVER-style merging)."""
+
+    @model_validator(mode="after")
+    def _solver_compatible(self) -> BetMenu:
+        if self.postflop == "solver":
+            if self.raise_cap is not None:
+                raise ValueError("raise_cap is not supported with postflop='solver'")
+            for street in (self.flop, self.turn, self.river):
+                for size in (*street.bet, *street.raise_):
+                    if size.endswith("bb"):
+                        raise ValueError(f"postflop size {size!r}: use N%, Nx or a")
+                for size in street.bet:
+                    if size.endswith("x"):
+                        raise ValueError(f"bet size {size!r}: a first bet cannot be Nx")
+        return self
 
 
 class HeroSettings(_Model):
