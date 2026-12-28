@@ -362,10 +362,10 @@ export type ReviewGrade = TrainGrade & {
 export const reviewApi = {
   stats: () => call<ReviewStats>("/api/review/stats"),
   next: () => call<{ item: ReviewItem | null; question: TrainQuestion | null; stats: ReviewStats }>("/api/review/next"),
-  answer: (id: number, index: number, timeMs: number) =>
+  answer: (id: number, token: string, index: number, timeMs: number) =>
     call<ReviewGrade>(`/api/review/${id}/answer`, {
       method: "POST",
-      body: JSON.stringify({ index, time_ms: Math.round(timeMs) }),
+      body: JSON.stringify({ token, index, time_ms: Math.round(timeMs) }),
     }),
 };
 

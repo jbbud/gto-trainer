@@ -53,7 +53,10 @@ def test_missed_quiz_spots_come_back(client: TestClient) -> None:
     assert r["question"]["kind"] == "review" and r["item"]["reason"] == "mistake"
     assert r["question"]["hand"] == q["hand"] and r["item"]["note"]
     # answer it right: pushed out a day
-    a = client.post(f"/api/review/{r['item']['id']}/answer", json={"index": best}).json()
+    a = client.post(
+        f"/api/review/{r['item']['id']}/answer",
+        json={"token": r["question"]["token"], "index": best},
+    ).json()
     assert a["correct"] and a["schedule"]["interval_days"] == 1
     assert a["stats"]["due_now"] == 0 and client.get("/api/review/next").json()["item"] is None
     # review attempts do not count in the leak report or create new items
@@ -70,7 +73,8 @@ def test_wrong_review_answer_comes_back_soon(client: TestClient) -> None:
             break
     r = client.get("/api/review/next").json()
     a = client.post(
-        f"/api/review/{r['item']['id']}/answer", json={"index": len(q["legal"]) - 1}
+        f"/api/review/{r['item']['id']}/answer",
+        json={"token": r["question"]["token"], "index": len(q["legal"]) - 1},
     ).json()
     assert not a["correct"] and a["schedule"]["interval_days"] == 0
     due = datetime.fromisoformat(a["schedule"]["due_at"])
@@ -82,10 +86,29 @@ def test_flag_queues_a_table_decision(client: TestClient) -> None:
         v = client.post("/api/hands", json={}).json()
         if v["status"] == "your_turn":
             break
-    v = client.post(f"/api/hands/{v['id']}/act", json={"index": 0, "decision": 0}).json()
+    v = client.post(
+        f"/api/hands/{v['id']}/act",
+        json={"index": 0, "decision": 0},
+    ).json()
     before = client.get("/api/review/stats").json()["total"]
     client.post(f"/api/hands/{v['id']}/decisions/0/flag", json={"flagged": True})
     after = client.get("/api/review/stats").json()
     assert after["total"] == before + (0 if v["grades"][0]["verdict"] == "mistake" else 1)
     r = client.get("/api/review/next").json()
     assert r["item"]["reason"] == "flagged" and r["question"]["kind"] == "review"
+
+
+def test_answer_for_a_different_spot_is_refused(client: TestClient) -> None:
+    """A stale page must not grade one spot with an answer meant for another."""
+    for _ in range(60):
+        q = client.get("/api/train/preflop/question").json()
+        last = len(q["legal"]) - 1
+        g = client.post("/api/train/answer", json={"token": q["token"], "index": last}).json()
+        if g["verdict"] == "mistake" and client.get("/api/review/stats").json()["total"] >= 2:
+            break
+    r = client.get("/api/review/next").json()
+    other = client.get("/api/train/preflop/question").json()["token"]
+    bad = client.post(f"/api/review/{r['item']['id']}/answer", json={"token": other, "index": 0})
+    assert bad.status_code == 409
+    item = client.get("/api/review/next").json()["item"]
+    assert item["id"] == r["item"]["id"] and item["lapses"] == 0  # nothing was recorded

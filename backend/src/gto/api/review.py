@@ -16,6 +16,8 @@ from gto.train import TrainError, grade_answer, question_view, state_for
 
 
 class ReviewAnswer(BaseModel):
+    token: str
+    """The question token that was shown; must match the item (guards against stale pages)."""
     index: Annotated[int, Field(ge=0)]
     time_ms: Annotated[int, Field(ge=0)] = 0
 
@@ -77,6 +79,8 @@ def review_router(
             item = conn.execute("SELECT * FROM review_items WHERE id = ?", (item_id,)).fetchone()
         if item is None:
             raise HTTPException(404, "no such review item")
+        if req.token != item["token"]:
+            raise HTTPException(409, "this answer is for a different spot; reload the question")
         try:
             _, state = state_for(item["token"], conn)
             g = grade_answer(state, req.index, oracle)

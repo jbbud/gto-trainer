@@ -129,6 +129,9 @@ export function TrainPage() {
       .catch(() => {});
   }, [study, q, grade]);
   const startedAt = useRef(0);
+  // Every question request gets an id; a response is ignored unless it is the latest. Without this
+  // a slow request from another tab (e.g. a postflop spot) could land after a review question.
+  const requestId = useRef(0);
   const nextRef = useRef<HTMLButtonElement>(null);
 
   const refreshMeta = useCallback(() => {
@@ -146,18 +149,22 @@ export function TrainPage() {
 
   const load = useCallback(
     async (f: () => Promise<TrainQuestion>) => {
+      const id = ++requestId.current;
       setBusy(true);
       setError(null);
       setGrade(null);
+      setItem(null);
       try {
         const nq = await f();
+        if (id !== requestId.current) return;
         setQ(nq);
         startedAt.current = performance.now();
       } catch (e) {
+        if (id !== requestId.current) return;
         setQ(null);
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setBusy(false);
+        if (id === requestId.current) setBusy(false);
       }
     },
     [],
@@ -167,18 +174,25 @@ export function TrainPage() {
     if (tab === "preflop") void load(() => trainApi.preflop(position, situation));
     else if (tab === "postflop") void load(() => trainApi.postflop(matchup));
     else if (tab === "review") {
+      const id = ++requestId.current;
       setGrade(null);
       setError(null);
+      setQ(null);
+      setItem(null);
+      setBusy(false);
       reviewApi
         .next()
         .then((r) => {
+          if (id !== requestId.current) return;
           setItem(r.item);
           setQ(r.question);
           setRstats(r.stats);
           startedAt.current = performance.now();
         })
-        .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+        .catch((e) => id === requestId.current && setError(e instanceof Error ? e.message : String(e)));
     } else {
+      ++requestId.current;
+      setBusy(false);
       setQ(null);
       setGrade(null);
       refreshMeta();
@@ -201,7 +215,7 @@ export function TrainPage() {
     try {
       const ms = performance.now() - startedAt.current;
       if (tab === "review" && item) {
-        const g: ReviewGrade = await reviewApi.answer(item.id, index, ms);
+        const g: ReviewGrade = await reviewApi.answer(item.id, q.token, index, ms);
         setGrade(g);
         setRstats(g.stats);
         setNote(
