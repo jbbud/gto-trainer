@@ -136,7 +136,8 @@ def train_router(
             g = grade_answer(state, req.index, oracle, req.accept_threshold_pct, req.within_mix_pct)
         except (TrainError, NeedsSolve) as e:
             raise fail(e) from e
-        stored = {k: v for k, v in g.items() if k != "chart"}  # the grid is large; not needed later
+        # the range grids are large and not needed for the leak report
+        stored = {k: v for k, v in g.items() if k not in ("chart", "chart_reach")}
         params = {
             "token": req.token,
             "street": state.street,

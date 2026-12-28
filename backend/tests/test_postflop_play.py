@@ -82,6 +82,11 @@ def test_solve_and_play_postflop(oracle: PostflopOracle) -> None:
         assert g.freqs is not None and abs(sum(g.freqs) - 1) < 1e-3
         assert g.ev_loss_bb is not None and g.ev_loss_bb >= 0
         assert g.notice and g.takeaway and g.verdict_text
+        assert g.chart and g.hand_class in g.chart  # range view includes the hero's class
+        assert all(abs(sum(m) - 1) < 1e-3 for m in g.chart.values())
+        assert all(0 < r <= 1 for r in g.chart_reach.values())
+        assert abs(sum(float(b["share"]) for b in g.buckets) - 1) < 1e-6  # type: ignore[arg-type]
+        assert g.hero_bucket in {b["name"] for b in g.buckets}
         grades.append(g)
         acts.append(a)
         s = hero_act(s, a, oracle)

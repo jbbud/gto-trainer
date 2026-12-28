@@ -1,6 +1,6 @@
 import type { PostflopGrade } from "../api";
 import { PlayingCard } from "./PlayingCard";
-import { actionColor } from "./RangeGrid";
+import { RangeGrid, actionColors } from "./RangeGrid";
 
 const LABEL = {
   best: "Best",
@@ -11,15 +11,46 @@ const LABEL = {
   off_range: "Not graded",
 } as const;
 
-function colorFor(name: string): string {
-  const n = name.toLowerCase();
-  if (n.startsWith("check")) return "var(--act-call)";
-  if (n.startsWith("bet")) return "var(--act-raise)";
-  return actionColor(name);
+function RangeBuckets({ grade, colors }: { grade: PostflopGrade; colors: string[] }) {
+  if (!grade.buckets?.length) return null;
+  return (
+    <table className="ev-table buckets">
+      <thead>
+        <tr>
+          <th>Hand strength</th>
+          <th>Share of range</th>
+          <th>How the solver plays it</th>
+        </tr>
+      </thead>
+      <tbody>
+        {grade.buckets.map((b) => (
+          <tr key={b.name} className={b.name === grade.hero_bucket ? "chosen" : ""}>
+            <td>
+              {b.name}
+              {b.name === grade.hero_bucket ? " (your hand)" : ""}
+            </td>
+            <td className="share">{Math.round(b.share * 100)}%</td>
+            <td>
+              <span className="stack-bar" title={grade.actions.map((a, k) => `${a} ${Math.round(b.mix[k] * 100)}%`).join(", ")}>
+                {b.mix.map((m, k) =>
+                  m > 0.005 ? (
+                    <span key={k} style={{ width: `${m * 100}%`, background: colors[k] }}>
+                      {m >= 0.15 ? `${Math.round(m * 100)}%` : ""}
+                    </span>
+                  ) : null,
+                )}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 export function PostflopGradeCard({ grade }: { grade: PostflopGrade }) {
   const best = grade.evs_bb ? grade.evs_bb.indexOf(Math.max(...grade.evs_bb)) : -1;
+  const colors = actionColors(grade.actions);
   return (
     <article className={`grade pv-${grade.verdict}`}>
       <header>
@@ -59,7 +90,7 @@ export function PostflopGradeCard({ grade }: { grade: PostflopGrade }) {
                   </td>
                   <td>
                     <span className="bar-track">
-                      <span className="bar-fill" style={{ width: `${grade.freqs![k] * 100}%`, background: colorFor(a) }} />
+                      <span className="bar-fill" style={{ width: `${grade.freqs![k] * 100}%`, background: colors[k] }} />
                     </span>
                     <span className="bar-val">{Math.round(grade.freqs![k] * 100)}%</span>
                   </td>
@@ -69,6 +100,17 @@ export function PostflopGradeCard({ grade }: { grade: PostflopGrade }) {
             </tbody>
           </table>
         </section>
+      )}
+      {grade.chart && Object.keys(grade.chart).length > 0 && (
+        <details className="range-view">
+          <summary>Whole range in this spot</summary>
+          <p className="help">
+            How the solver plays every hand it can have here. Thinking in ranges means asking what your whole range
+            does, not just this hand: which groups bet, which check, and why.
+          </p>
+          <RangeBuckets grade={grade} colors={colors} />
+          <RangeGrid actions={grade.actions} chart={grade.chart} highlight={grade.hand_class} reach={grade.chart_reach} />
+        </details>
       )}
       <div className="coach">
         <section>

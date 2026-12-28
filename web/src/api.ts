@@ -161,6 +161,10 @@ export interface PostflopGrade {
   equity: number | null;
   notice: string;
   takeaway: string;
+  chart?: Record<string, number[]>;
+  chart_reach?: Record<string, number>;
+  buckets?: { name: string; share: number; mix: number[] }[];
+  hero_bucket?: string | null;
 }
 
 export type Grade = PreflopGrade | PostflopGrade;

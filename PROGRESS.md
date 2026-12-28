@@ -83,6 +83,13 @@
 - Preflop grades and Train answers now store structured spot metadata (Train answers from before this change don't count in the report).
 - Tests: 119 backend. The Review page was driven in headless Chromium against a copy of the real database.
 
+## Done — Postflop range views
+- Every postflop grade (table, drills, flagged replay) carries the whole range at that node (`gto.game.ranges`):
+  - a 13x13 grid of the solver's action mix per hand class, faded by how much of the class is in range;
+  - a split by hand strength (strong / overpair-top pair / weaker pairs / draws / air) with each group's share and action mix.
+- "What to notice" names your hand's group and how the solver plays that group. Grade cards have a "Whole range in this spot" section; bet sizes get distinct shades.
+- Tests: 131 backend (including hand-group cases and range-view invariants in the end-to-end solve test).
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -95,7 +102,7 @@
 
 ## Next
 - **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
-- Planned next (agreed): postflop range views (13x13 solver strategy grid at a node), Stage 5 seat/line selection at the table, spaced repetition of missed spots. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
+- Planned next (agreed): Stage 5 seat/line selection at the table, then spaced repetition of missed spots. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
 
 ## Open questions
 - `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).

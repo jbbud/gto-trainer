@@ -17,10 +17,11 @@ from gto.charts import hand_class
 from gto.engine import Action, GameState, legal_actions, node_key
 from gto.engine.postflop_tree import walk
 from gto.evaluator import evaluate, hand_type
+from gto.game.ranges import bucket_of, bucket_view, class_view
 from gto.rng import node_draw
 from gto.settings import POSITIONS
 from gto.solver.library import NodeView, SolutionLibrary
-from gto.solver.spot import Spot, spot_for
+from gto.solver.spot import Spot, permute, spot_for
 
 
 class NeedsSolve(Exception):
@@ -100,6 +101,13 @@ class PostflopGrade:
     notice: str
     takeaway: str
     meta: dict[str, object] = field(default_factory=dict)
+    chart: dict[str, list[float]] = field(default_factory=dict)
+    """Whole range at this node: hand class -> reach-weighted action mix (13x13 grid)."""
+    chart_reach: dict[str, float] = field(default_factory=dict)
+    """Hand class -> share of its live combos that are in range here (0..1)."""
+    buckets: list[dict[str, object]] = field(default_factory=list)
+    """Range split by hand strength: [{name, share, mix}]."""
+    hero_bucket: str | None = None
 
 
 def action_text(a: Action) -> str:
@@ -228,6 +236,21 @@ def grade_postflop(
         )
     parts.append(f"SPR is {spr:.1f}.")
     parts.append(f"The solver's whole range in this spot goes: {split}.")
+    canon_board = [permute(c, h.spot.perm) for c in board]
+    chart, chart_reach = class_view(h.node, canon_board)
+    buckets = bucket_view(h.node, canon_board)
+    hero_bucket = bucket_of((hole[0], hole[1]), board)
+    grp = next((b for b in buckets if b["name"] == hero_bucket), None)
+    if grp is not None:
+        gmix = ", ".join(
+            f"{n.lower()} {m * 100:.0f}%"
+            for n, m in zip(names, grp["mix"], strict=True)  # type: ignore[call-overload]
+            if m > 0.005
+        )
+        parts.append(
+            f"Your hand is in the '{hero_bucket}' group ({float(grp['share']) * 100:.0f}% of the "  # type: ignore[arg-type]
+            f"range), which the solver plays: {gmix}."
+        )
     ev_line = ", ".join(f"{n.lower()} {e:+.2f}bb" for n, e in zip(names, evs_bb, strict=True))
     parts.append(f"EV of each option with your hand: {ev_line}.")
     meta: dict[str, object] = {
@@ -261,4 +284,8 @@ def grade_postflop(
         notice=" ".join(parts),
         takeaway=TAKEAWAY_FACING if facing else TAKEAWAY_BETTING,
         meta=meta,
+        chart=chart,
+        chart_reach=chart_reach,
+        buckets=buckets,
+        hero_bucket=hero_bucket,
     )
