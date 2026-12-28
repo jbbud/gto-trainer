@@ -18,7 +18,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from gto.cards import card_str
 from gto.charts import CHART_SETS
@@ -27,12 +27,13 @@ from gto.engine import Action, GameState, legal_actions, state_to_json
 from gto.engine.serialize import action_from_json, action_to_json
 from gto.evaluator import equity_vs_hand, equity_vs_hand_sampled, hand_type
 from gto.game import hero_act, is_over, rebuild, start
-from gto.game.lookahead import DealQueue
+from gto.game.lookahead import DealQueue, find_seed
+from gto.game.opponent import opponent_range
 from gto.game.postflop import NeedsSolve, PostflopOracle, grade_postflop
 from gto.game.postflop import action_text as postflop_action_text
 from gto.game.preflop_grade import grade_preflop
 from gto.handcode import HandCodeError, encode_for, resolve_code
-from gto.rng import new_seed, rng_for
+from gto.rng import rng_for
 from gto.settings import POSITIONS, ScenarioSettings
 from gto.solver.manager import SolveManager, SolveStatus
 
@@ -40,6 +41,10 @@ from gto.solver.manager import SolveManager, SolveStatus
 class NewHandRequest(BaseModel):
     code: str | None = None
     """Replay a hand code; omit for a fresh random hand."""
+    seat: str | None = None
+    """Your seat (UTG..BB); omit for a random seat."""
+    line: str | None = None
+    """Preflop spot: "open" or "vs_open:<SEAT>" (needs a seat); omit for any."""
 
 
 class ActRequest(BaseModel):
@@ -251,11 +256,7 @@ def hands_router(
     default_settings: ScenarioSettings | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
-    deal_queue = (
-        DealQueue(lambda: default_settings or ScenarioSettings(), oracle, manager)
-        if oracle is not None and manager is not None
-        else None
-    )
+    deal_queue = DealQueue(oracle, manager) if oracle is not None and manager is not None else None
 
     def load(hand_id: int) -> tuple[str, ScenarioSettings, int, list[Action], list[dict[str, Any]]]:
         row = conn.execute("SELECT * FROM hands WHERE id = ?", (hand_id,)).fetchone()
@@ -295,8 +296,19 @@ def hands_router(
                 raise HTTPException(422, str(e)) from e
             seed, settings, found = rc.seed, rc.settings, rc.settings_found
         else:
-            seed = deal_queue.next_seed() if deal_queue is not None else new_seed()
-            settings = default_settings or ScenarioSettings()
+            base = default_settings or ScenarioSettings()
+            try:
+                settings = ScenarioSettings.model_validate(
+                    base.to_json_obj()
+                    | {
+                        "hero": {"position": req.seat or "random"},
+                        "scenario": base.to_json_obj()["scenario"] | {"action_line": req.line},
+                    }
+                )
+            except ValidationError as e:
+                msg = e.errors()[0]["msg"].removeprefix("Value error, ")
+                raise HTTPException(422, msg) from e
+            seed = deal_queue.next_seed(settings) if deal_queue is not None else find_seed(settings)
         code = encode_for(seed, settings)
         with lock, conn:
             put_settings(conn, settings)
@@ -415,6 +427,19 @@ def hands_router(
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
         )
+
+    @router.get("/hands/{hand_id}/opponent-range")
+    def hand_opponent_range(hand_id: int) -> dict[str, Any]:
+        """Study mode: the opponent's range at your current decision (null if none)."""
+        with lock:
+            _, settings, seed, actions, _ = load(hand_id)
+        state, solve = play(settings, seed, actions, submit=False)
+        if solve is not None or is_over(state, oracle) or state.to_act != state.hero:
+            return {"range": None}
+        try:
+            return {"range": opponent_range(state, oracle)}
+        except NeedsSolve:
+            return {"range": None}
 
     def view_readonly(hand_id: int) -> dict[str, Any]:
         with lock:

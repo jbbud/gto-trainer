@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import threading
 from collections import deque
-from collections.abc import Callable
 
 from gto.bots import bot_action
 from gto.charts import hand_class
@@ -19,7 +18,7 @@ from gto.engine import GameState, apply_action, legal_actions, new_hand
 from gto.engine.preflop_tree import current_node
 from gto.game.postflop import PostflopOracle
 from gto.rng import new_seed
-from gto.settings import ScenarioSettings
+from gto.settings import POSITIONS, ScenarioSettings
 from gto.solver.manager import SolveManager
 from gto.solver.spot import Spot
 
@@ -46,36 +45,70 @@ def predicted_spot(settings: ScenarioSettings, seed: int, oracle: PostflopOracle
     return oracle.spot(s)
 
 
+MAX_TRIES = 50_000
+
+
+def matches_line(settings: ScenarioSettings, seed: int) -> bool:
+    """Does this deal produce the settings' action line before the hero's first decision?"""
+    line = settings.scenario.action_line
+    if line is None:
+        return True
+    s = new_hand(settings, seed)
+    while s.street == "preflop" and not s.is_terminal and s.to_act != s.hero:
+        s = apply_action(s, bot_action(s))
+    if s.to_act != s.hero or s.street != "preflop":
+        return False
+    acted = [r for r in s.history if r.street == "preflop"]
+    if line == "open":
+        return all(r.action.type == "fold" for r in acted)
+    opener = line.split(":", 1)[1]
+    raisers = [r for r in acted if r.action.type != "fold"]
+    return (
+        len(raisers) == 1
+        and POSITIONS[raisers[0].player] == opener
+        and raisers[0].action.type == "raise"
+    )
+
+
+def find_seed(settings: ScenarioSettings) -> int:
+    """A fresh seed whose deal matches the settings' action line (any seed if none)."""
+    for _ in range(MAX_TRIES):
+        seed = new_seed()
+        if matches_line(settings, seed):
+            return seed
+    raise RuntimeError(f"no deal matched {settings.scenario.action_line!r} in {MAX_TRIES} tries")
+
+
 class DealQueue:
-    def __init__(
-        self,
-        settings: Callable[[], ScenarioSettings],
-        oracle: PostflopOracle,
-        manager: SolveManager,
-        depth: int = 16,
-    ) -> None:
-        self.settings = settings
+    """Pre-dealt seeds per settings (seat/line choices change between hands), each upcoming
+    hand's predicted flop spot solved in the background."""
+
+    def __init__(self, oracle: PostflopOracle, manager: SolveManager, depth: int = 16) -> None:
         self.oracle = oracle
         self.manager = manager
         self.depth = depth
-        self._seeds: deque[int] = deque()
+        self._queues: dict[str, deque[int]] = {}
         self._lock = threading.Lock()
 
-    def next_seed(self) -> int:
+    def next_seed(self, settings: ScenarioSettings) -> int:
+        key = settings.hash_hex()
         with self._lock:
-            seed = self._seeds.popleft() if self._seeds else new_seed()
-            fresh = []
-            while len(self._seeds) < self.depth:
-                s = new_seed()
-                self._seeds.append(s)
-                fresh.append(s)
-            queued = list(self._seeds)
-        threading.Thread(target=self._prefetch, args=(queued,), daemon=True).start()
+            q = self._queues.setdefault(key, deque())
+            seed = q.popleft() if q else None
+        if seed is None:
+            seed = find_seed(settings)
+        threading.Thread(target=self._refill, args=(settings, key), daemon=True).start()
         return seed
 
-    def _prefetch(self, seeds: list[int]) -> None:
-        settings = self.settings()
-        for pos, seed in enumerate(seeds):
+    def _refill(self, settings: ScenarioSettings, key: str) -> None:
+        with self._lock:
+            have = len(self._queues.setdefault(key, deque()))
+        fresh = [find_seed(settings) for _ in range(max(0, self.depth - have))]
+        with self._lock:
+            q = self._queues[key]
+            q.extend(fresh)
+            queued = list(q)
+        for pos, seed in enumerate(queued):
             spot = predicted_spot(settings, seed, self.oracle)
             if spot is not None:
                 self.manager.submit(spot, priority=PREFETCH_PRIORITY + pos)

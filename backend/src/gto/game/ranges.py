@@ -137,3 +137,50 @@ def bucket_view(node: NodeView, board: Sequence[Card]) -> list[dict[str, object]
             continue
         out.append({"name": g, "share": weight[g] / total, "mix": [x / weight[g] for x in mix[g]]})
     return out
+
+
+def range_density(
+    hands: Sequence[tuple[Card, Card]], weights: Sequence[float], board: Sequence[Card]
+) -> dict[str, float]:
+    """Hand class -> share of its live combos in the range (0..1), for a density grid."""
+    wsum: dict[str, float] = {}
+    for (a, b), w in zip(hands, weights, strict=True):
+        if w > 0:
+            cls = hand_class(a, b)
+            wsum[cls] = wsum.get(cls, 0.0) + w
+    bset = set(board)
+    return {c: min(1.0, w / max(1, _live_combos(c, bset))) for c, w in wsum.items()}
+
+
+def composition(
+    hands: Sequence[tuple[Card, Card]], weights: Sequence[float], board: Sequence[Card]
+) -> list[dict[str, object]]:
+    """Share of the range in each hand-strength group (every group listed, in order)."""
+    weight = dict.fromkeys(BUCKETS, 0.0)
+    for (a, b), w in zip(hands, weights, strict=True):
+        if w > 0:
+            weight[bucket_of((a, b), board)] += w
+    total = sum(weight.values()) or 1.0
+    return [{"name": g, "share": weight[g] / total} for g in BUCKETS]
+
+
+def compare_ranges(mine: list[dict[str, object]], theirs: list[dict[str, object]]) -> str:
+    """One sentence on who has more strong hands (nut advantage) and more air."""
+    m = {str(b["name"]): float(b["share"]) for b in mine}  # type: ignore[arg-type]
+    t = {str(b["name"]): float(b["share"]) for b in theirs}  # type: ignore[arg-type]
+    strong_m, strong_t = m.get(BUCKETS[0], 0.0), t.get(BUCKETS[0], 0.0)
+    good_m = strong_m + m.get(BUCKETS[1], 0.0)
+    good_t = strong_t + t.get(BUCKETS[1], 0.0)
+    who = (
+        "you have more strong hands"
+        if strong_m > strong_t * 1.25 + 0.01
+        else "the opponent has more strong hands"
+        if strong_t > strong_m * 1.25 + 0.01
+        else "strong hands are about even"
+    )
+    return (
+        f"Range check: two pair or better is {strong_m * 100:.0f}% of your range vs "
+        f"{strong_t * 100:.0f}% of the opponent's; top pair or better {good_m * 100:.0f}% vs "
+        f"{good_t * 100:.0f}%. So {who}, which is what pushes the solver toward betting more "
+        "(with the advantage) or checking and defending carefully (without it)."
+    )

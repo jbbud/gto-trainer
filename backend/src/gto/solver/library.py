@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,10 @@ class NodeView:
     ev_detail: list[float]
     """ev_detail[a * n + h]: EV (chips) of action a with hand h."""
     equity: list[float]
+    opp_hands: list[tuple[Card, Card]] = field(default_factory=list)
+    """The opponent's combos at this node (canonical suits) and their reach weights."""
+    opp_weights: list[float] = field(default_factory=list)
+    opp_equity: list[float] = field(default_factory=list)
 
     def hand_index(self, real: tuple[Card, Card], perm: tuple[int, int, int, int]) -> int | None:
         want = {permute(real[0], perm), permute(real[1], perm)}
@@ -195,6 +199,9 @@ class SolutionLibrary:
             strategy=r["strategy"],
             ev_detail=r["ev_detail"],
             equity=r["equity"],
+            opp_hands=[(h[0], h[1]) for h in r.get("opp_hands", [])],
+            opp_weights=r.get("opp_weights", []),
+            opp_equity=r.get("opp_equity", []),
         )
 
 

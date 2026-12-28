@@ -267,6 +267,9 @@ impl Server {
                 let p = game.current_player();
                 let hands: Vec<[u8; 2]> =
                     game.private_cards(p).iter().map(|&(a, b)| [a, b]).collect();
+                let o = p ^ 1;
+                let opp_hands: Vec<[u8; 2]> =
+                    game.private_cards(o).iter().map(|&(a, b)| [a, b]).collect();
                 Ok(json!({
                     "node": "player",
                     "player": p,
@@ -279,6 +282,9 @@ impl Server {
                     "ev": game.expected_values(p),
                     "ev_detail": game.expected_values_detail(p),
                     "equity": game.equity(p),
+                    "opp_hands": opp_hands,
+                    "opp_weights": game.normalized_weights(o),
+                    "opp_equity": game.equity(o),
                 }))
             }
             _ => Err(format!("unknown cmd {cmd:?}")),

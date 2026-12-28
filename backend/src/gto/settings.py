@@ -185,6 +185,9 @@ class ScenarioKnobs(_Model):
     """v1 constraint (DESIGN.md section 5); enforced by the scenario generator, not the engine."""
     # --- Stage 5 stubs: must remain neutral until implemented -----------------------------
     action_line: str | None = None
+    """Preflop spot to practise (needs a fixed hero seat and a chart): "open" (folded to you)
+    or "vs_open:<SEAT>" (that seat opens, everyone else folds to you). Deals are drawn until the
+    bots' chart play produces it; see gto.game.lookahead.matches_line."""
     stack_depth_bb: int | None = Field(None, gt=0)
     rake: RakeSettings = RakeSettings()
     board_filter: JsonValue = None
@@ -194,7 +197,6 @@ class ScenarioKnobs(_Model):
     @model_validator(mode="after")
     def _stage5(self) -> ScenarioKnobs:
         stubs = {
-            "action_line": self.action_line,
             "stack_depth_bb": self.stack_depth_bb,
             "board_filter": self.board_filter,
             "hero_hand": self.hero_hand,
@@ -215,6 +217,27 @@ class ScenarioSettings(_Model):
     hero: HeroSettings = HeroSettings()
     bots: BotSettings = BotSettings()
     scenario: ScenarioKnobs = ScenarioKnobs()
+
+    @model_validator(mode="after")
+    def _check_action_line(self) -> ScenarioSettings:
+        line = self.scenario.action_line
+        if line is None:
+            return self
+        seat = self.hero.position
+        if seat == "random":
+            raise ValueError("action_line needs a fixed hero seat")
+        if self.bet_menu.preflop.chart is None:
+            raise ValueError("action_line needs a preflop chart")
+        if line == "open":
+            if seat == "BB":
+                raise ValueError("the BB is never first in (folded to the BB is a walk)")
+            return self
+        kind, _, opener = line.partition(":")
+        if kind != "vs_open" or opener not in POSITIONS[:5]:
+            raise ValueError("action_line must be 'open' or 'vs_open:<UTG|HJ|CO|BTN|SB>'")
+        if POSITIONS.index(opener) >= POSITIONS.index(seat):
+            raise ValueError(f"{opener} acts after {seat}, so it cannot open before you")
+        return self
 
     @model_validator(mode="after")
     def _chart_matches_table(self) -> ScenarioSettings:

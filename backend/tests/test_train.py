@@ -81,6 +81,8 @@ def test_postflop_spot_drills(tmp_path: Path) -> None:
             assert q["kind"] == "postflop" and len(q["board"]) >= 3
             assert not set(q["hand"]) & set(q["board"])
             seen.add(q["street"])
+            o = c.get("/api/train/opponent-range", params={"token": q["token"]}).json()["range"]
+            assert o["buckets"] and o["chart_reach"] and "Range check" in o["comparison"]
             g = c.post("/api/train/answer", json={"token": q["token"], "index": 0}).json()
             assert g["kind"] == "postflop" and g["freqs"] is not None  # hand is in range
             assert g["ev_loss_bb"] >= 0 and g["evs_bb"][g["best_index"]] == max(g["evs_bb"])

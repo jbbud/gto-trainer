@@ -45,6 +45,11 @@ class PreflopGrade:
     chart_line: str = ""
     meta: dict[str, object] = field(default_factory=dict)
     """Structured spot data for analytics: raises faced, opener seat, hand class."""
+    opp_position: str | None = None
+    opp_range: dict[str, float] = field(default_factory=dict)
+    """When facing a raise: the raiser's range by hand class (chart reach x frequency)."""
+    opp_width: float | None = None
+    """Share of all 1,326 combos in the raiser's range."""
 
 
 def _pct(x: float) -> str:
@@ -143,6 +148,18 @@ TAKEAWAY = {
 }
 
 
+def raiser_range(state: GameState) -> tuple[str | None, dict[str, float], float | None]:
+    """(seat, range, width) of the last aggressor's chart range; empty if nobody raised."""
+    agg = state.last_aggressor
+    if agg is None:
+        return None, {}, None
+    from gto.solver.spot import player_range
+
+    rng = player_range(state, agg)
+    width = sum(class_combo_count(c) * w for c, w in rng.items()) / 1326
+    return POSITIONS[agg], rng, width
+
+
 def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0) -> PreflopGrade:
     """Grade ``action`` taken by the player to act in ``state`` (a preflop chart decision)."""
     p = state.to_act
@@ -173,6 +190,7 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         )
 
     facing_allin = state.stacks[p] <= state.current_bet - state.street_committed[p]
+    opp_pos, opp_rng, opp_width = raiser_range(state)
     names = [action_name(a, node.raises, facing_allin) for a in node.actions]
     freqs = node.freqs(cls)
     mix = _range_mix(node)
@@ -259,6 +277,9 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         takeaway=TAKEAWAY[min(node.raises, 3)],
         chart={c: list(f) for c, f in node.strategy.items()},
         chart_line=node.line,
+        opp_position=opp_pos,
+        opp_range=opp_rng,
+        opp_width=opp_width,
         meta={
             "position": pos,
             "raises": node.raises,

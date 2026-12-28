@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from gto.bots import bot_action
 from gto.engine import apply_action, new_hand
+from gto.game.opponent import opponent_range
 from gto.game.postflop import NeedsSolve, PostflopOracle
 from gto.rng import new_seed
 from gto.settings import ScenarioSettings
@@ -128,6 +129,15 @@ def train_router(
         except TrainError as e:
             raise HTTPException(404, str(e)) from e
         return question_view("flagged", state, token)
+
+    @router.get("/opponent-range")
+    def train_opponent_range(token: str) -> dict[str, Any]:
+        """Study mode: the opponent's range at this question's decision (null if none)."""
+        try:
+            _, state = state_for(token, conn)
+            return {"range": opponent_range(state, oracle)}
+        except (TrainError, NeedsSolve) as e:
+            raise fail(e) from e
 
     @router.post("/answer")
     def answer(req: AnswerRequest) -> dict[str, Any]:

@@ -87,6 +87,9 @@ def test_solve_and_play_postflop(oracle: PostflopOracle) -> None:
         assert all(0 < r <= 1 for r in g.chart_reach.values())
         assert abs(sum(float(b["share"]) for b in g.buckets) - 1) < 1e-6  # type: ignore[arg-type]
         assert g.hero_bucket in {b["name"] for b in g.buckets}
+        assert g.opp_chart_reach and g.opp_position in ("UTG", "HJ", "CO", "BTN", "SB", "BB")
+        assert abs(sum(float(b["share"]) for b in g.opp_buckets) - 1) < 1e-6  # type: ignore[arg-type]
+        assert "Range check" in g.notice
         grades.append(g)
         acts.append(a)
         s = hero_act(s, a, oracle)

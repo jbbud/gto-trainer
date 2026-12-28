@@ -17,7 +17,14 @@ from gto.charts import hand_class
 from gto.engine import Action, GameState, legal_actions, node_key
 from gto.engine.postflop_tree import walk
 from gto.evaluator import evaluate, hand_type
-from gto.game.ranges import bucket_of, bucket_view, class_view
+from gto.game.ranges import (
+    bucket_of,
+    bucket_view,
+    class_view,
+    compare_ranges,
+    composition,
+    range_density,
+)
 from gto.rng import node_draw
 from gto.settings import POSITIONS
 from gto.solver.library import NodeView, SolutionLibrary
@@ -108,6 +115,11 @@ class PostflopGrade:
     buckets: list[dict[str, object]] = field(default_factory=list)
     """Range split by hand strength: [{name, share, mix}]."""
     hero_bucket: str | None = None
+    opp_position: str | None = None
+    opp_chart_reach: dict[str, float] = field(default_factory=dict)
+    """The opponent's range here: hand class -> share of its live combos in range."""
+    opp_buckets: list[dict[str, object]] = field(default_factory=list)
+    """The opponent's range by hand-strength group: [{name, share}]."""
 
 
 def action_text(a: Action) -> str:
@@ -240,6 +252,12 @@ def grade_postflop(
     chart, chart_reach = class_view(h.node, canon_board)
     buckets = bucket_view(h.node, canon_board)
     hero_bucket = bucket_of((hole[0], hole[1]), board)
+    opp = h.spot.ip if p == h.spot.oop else h.spot.oop
+    opp_chart_reach: dict[str, float] = {}
+    opp_buckets: list[dict[str, object]] = []
+    if h.node.opp_hands:
+        opp_chart_reach = range_density(h.node.opp_hands, h.node.opp_weights, canon_board)
+        opp_buckets = composition(h.node.opp_hands, h.node.opp_weights, canon_board)
     grp = next((b for b in buckets if b["name"] == hero_bucket), None)
     if grp is not None:
         gmix = ", ".join(
@@ -251,6 +269,8 @@ def grade_postflop(
             f"Your hand is in the '{hero_bucket}' group ({float(grp['share']) * 100:.0f}% of the "  # type: ignore[arg-type]
             f"range), which the solver plays: {gmix}."
         )
+    if opp_buckets:
+        parts.append(compare_ranges(buckets, opp_buckets))
     ev_line = ", ".join(f"{n.lower()} {e:+.2f}bb" for n, e in zip(names, evs_bb, strict=True))
     parts.append(f"EV of each option with your hand: {ev_line}.")
     meta: dict[str, object] = {
@@ -288,4 +308,7 @@ def grade_postflop(
         chart_reach=chart_reach,
         buckets=buckets,
         hero_bucket=hero_bucket,
+        opp_position=POSITIONS[opp],
+        opp_chart_reach=opp_chart_reach,
+        opp_buckets=opp_buckets,
     )
