@@ -43,6 +43,8 @@ class PreflopGrade:
     chart: dict[str, list[float]] = field(default_factory=dict)
     """Strategy for every class that can reach this node (for the 13x13 grid)."""
     chart_line: str = ""
+    meta: dict[str, object] = field(default_factory=dict)
+    """Structured spot data for analytics: raises faced, opener seat, hand class."""
 
 
 def _pct(x: float) -> str:
@@ -167,6 +169,7 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
             range_mix=[1.0],
             notice=FORCED_NOTICE,
             takeaway=TAKEAWAY[min(state.raises, 3)],
+            meta={"position": pos, "raises": state.raises, "hand_class": cls, "forced": True},
         )
 
     facing_allin = state.stacks[p] <= state.current_bet - state.street_committed[p]
@@ -256,4 +259,12 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         takeaway=TAKEAWAY[min(node.raises, 3)],
         chart={c: list(f) for c, f in node.strategy.items()},
         chart_line=node.line,
+        meta={
+            "position": pos,
+            "raises": node.raises,
+            "hand_class": cls,
+            "aggressor": POSITIONS[state.last_aggressor]
+            if state.last_aggressor is not None
+            else None,
+        },
     )

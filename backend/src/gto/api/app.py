@@ -17,7 +17,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from gto.api.hands import hands_router
+from gto.api.hands import hands_router, store_summary
+from gto.api.history import history_router
 from gto.api.train import train_router
 from gto.db import connect, db_path_from_env
 from gto.drills import DRILLS, GENERATOR_VERSION, generate
@@ -273,7 +274,11 @@ def create_app(
         oracle = PostflopOracle(library, target_pct=target_pct)
         manager = SolveManager(library)
     app.state.oracle = oracle
-    app.include_router(hands_router(conn, lock, oracle, manager, default_settings))
+    hr = hands_router(conn, lock, oracle, manager, default_settings)
+    app.include_router(hr)
+    app.include_router(
+        history_router(conn, lock, hr.view_for, lambda v: store_summary(conn, lock, v))  # type: ignore[attr-defined]
+    )
     app.include_router(train_router(conn, lock, oracle, manager, default_settings))
 
     if WEB_DIST.is_dir():

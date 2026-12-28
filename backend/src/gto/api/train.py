@@ -136,12 +136,14 @@ def train_router(
             g = grade_answer(state, req.index, oracle, req.accept_threshold_pct, req.within_mix_pct)
         except (TrainError, NeedsSolve) as e:
             raise fail(e) from e
+        stored = {k: v for k, v in g.items() if k != "chart"}  # the grid is large; not needed later
         params = {
             "token": req.token,
             "street": state.street,
             "situation": g.get("situation"),
             "hand": g.get("hand"),
             "verdict": g["verdict"],
+            "grade": stored,
         }
         with lock, conn:
             conn.execute(

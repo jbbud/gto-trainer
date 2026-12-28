@@ -212,6 +212,37 @@ def build_view(
     }
 
 
+def summary_from_view(view: dict[str, Any]) -> dict[str, Any]:
+    """What the history list needs, without replaying the hand."""
+    hero = next(seat for seat in view["seats"] if seat["is_hero"])
+    grades = view["grades"]
+    result = view.get("result") or {}
+    return {
+        "status": view["status"],
+        "hero": view["hero"],
+        "hero_cards": hero["cards"],
+        "board": view["board"],
+        "result_text": result.get("text"),
+        "net_bb": result.get("hero_net_bb"),
+        "ev_loss_bb": view["ev_loss_bb"],
+        "decisions": len(grades),
+        "mistakes": sum(1 for g in grades if g.get("verdict") in ("mistake", "blunder")),
+        "flagged": sum(1 for g in grades if g.get("flagged")),
+        "postflop": any(g.get("kind") == "postflop" for g in grades),
+    }
+
+
+def store_summary(conn: sqlite3.Connection, lock: threading.Lock, view: dict[str, Any]) -> None:
+    summ = summary_from_view(view)
+    with lock, conn:
+        conn.execute(
+            "UPDATE hands SET summary_json = ?, finished_at = CASE WHEN ? THEN "
+            "COALESCE(finished_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ELSE NULL END "
+            "WHERE id = ?",
+            (json.dumps(summ), view["status"] == "finished", view["id"]),
+        )
+
+
 def hands_router(
     conn: sqlite3.Connection,
     lock: threading.Lock,
@@ -277,7 +308,9 @@ def hands_router(
         except NeedsSolve as e:
             assert e.state is not None and manager is not None
             state, solve = e.state, manager.submit(e.spot)
-        return build_view(hand_id, code, state, [], found, oracle, solve)
+        view = build_view(hand_id, code, state, [], found, oracle, solve)
+        store_summary(conn, lock, view)
+        return view
 
     @router.get("/hands/{hand_id}")
     def get_hand(hand_id: int) -> dict[str, Any]:
@@ -328,7 +361,9 @@ def hands_router(
             assert e.state is not None and manager is not None
             state, solve = e.state, manager.submit(e.spot)
         grade |= {"flagged": False, "idx": len(actions)}
-        return build_view(hand_id, code, state, [*grades, grade], True, oracle, solve)
+        view = build_view(hand_id, code, state, [*grades, grade], True, oracle, solve)
+        store_summary(conn, lock, view)
+        return view
 
     @router.post("/hands/{hand_id}/decisions/{idx}/flag")
     def flag(hand_id: int, idx: int, req: FlagRequest) -> dict[str, Any]:
@@ -379,4 +414,5 @@ def hands_router(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
         )
 
+    router.view_for = get_hand  # type: ignore[attr-defined]
     return router
