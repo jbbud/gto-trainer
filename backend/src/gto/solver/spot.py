@@ -17,6 +17,7 @@ from gto.cards import Card, card_str, make_card, rank_of, suit_of
 from gto.charts import load_chart_set
 from gto.engine.postflop_tree import spot_tree
 from gto.engine.preflop_tree import chart_history
+from gto.engine.serialize import action_to_json
 from gto.engine.state import GameState
 from gto.settings import POSITIONS
 from gto.solver.tree import TreeCfg
@@ -81,6 +82,9 @@ class Spot:
     chart: str
     line: str
     line_text: str = ""
+    origin: str | None = None
+    """JSON {settings, seed, preflop}: how to rebuild a hand that reaches this spot (drills).
+    Not part of the key."""
     """Readable preflop line, e.g. 'UTG raise 2bb, CO raise 6bb, UTG call' (not part of the key)."""
 
     @property
@@ -137,4 +141,13 @@ def spot_for(state: GameState, target_pct: float = 0.5) -> Spot:
         chart=cid,
         line=line,
         line_text=line_text,
+        origin=json.dumps(
+            {
+                "settings": state.settings.to_json_obj(),
+                "seed": str(state.seed),
+                "preflop": [
+                    action_to_json(r.action) for r in state.history if r.street == "preflop"
+                ],
+            }
+        ),
     )

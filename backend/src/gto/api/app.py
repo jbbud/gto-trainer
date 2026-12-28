@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from gto.api.hands import hands_router
+from gto.api.train import train_router
 from gto.db import connect, db_path_from_env
 from gto.drills import DRILLS, GENERATOR_VERSION, generate
 from gto.drills.base import MAX_DIFFICULTY, MIN_DIFFICULTY, Question
@@ -273,6 +274,7 @@ def create_app(
         manager = SolveManager(library)
     app.state.oracle = oracle
     app.include_router(hands_router(conn, lock, oracle, manager, default_settings))
+    app.include_router(train_router(conn, lock, oracle, manager, default_settings))
 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

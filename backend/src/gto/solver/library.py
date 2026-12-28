@@ -154,9 +154,9 @@ class SolutionLibrary:
         with self.lock, self.conn:
             self.conn.execute(
                 "INSERT OR REPLACE INTO spots (key, path, solved_at, exploitability, label, "
-                "spec_json, seconds, bytes, iterations, last_used) "
+                "spec_json, seconds, bytes, iterations, last_used, origin_json) "
                 "VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?, ?, ?, ?, ?, "
-                "strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+                "strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?)",
                 (
                     spot.key,
                     str(path),
@@ -166,6 +166,7 @@ class SolutionLibrary:
                     res["seconds"],
                     res["bytes"],
                     res["iters"],
+                    spot.origin,
                 ),
             )
         return path
