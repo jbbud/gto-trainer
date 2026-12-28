@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
+import { hashParams, trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
 import { GradeCard } from "./GradeCard";
 import { PlayingCard } from "./PlayingCard";
 import { PostflopGradeCard } from "./PostflopGradeCard";
@@ -88,10 +88,11 @@ function QuestionCard({
 }
 
 export function TrainPage() {
-  const [tab, setTab] = useState<TrainKind>("preflop");
-  const [position, setPosition] = useState("");
-  const [situation, setSituation] = useState("");
-  const [matchup, setMatchup] = useState("");
+  const initial = hashParams(); // e.g. #train?tab=preflop&position=BB&situation=vs_open (from Review)
+  const [tab, setTab] = useState<TrainKind>((initial.get("tab") as TrainKind) || "preflop");
+  const [position, setPosition] = useState(initial.get("position") ?? "");
+  const [situation, setSituation] = useState(initial.get("situation") ?? "");
+  const [matchup, setMatchup] = useState(initial.get("matchup") ?? "");
   const [matchups, setMatchups] = useState<{ matchup: string; spots: number }[]>([]);
   const [postflopEnabled, setPostflopEnabled] = useState(true);
   const [flagged, setFlagged] = useState<FlaggedItem[]>([]);

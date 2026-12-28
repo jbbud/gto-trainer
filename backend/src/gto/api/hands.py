@@ -275,12 +275,14 @@ def hands_router(
         return row["code"], settings, int(row["seed"]), actions, grades
 
     def play(
-        settings: ScenarioSettings, seed: int, actions: list[Action]
+        settings: ScenarioSettings, seed: int, actions: list[Action], submit: bool = True
     ) -> tuple[GameState, SolveStatus | None]:
         try:
             return rebuild(settings, seed, actions, oracle), None
         except NeedsSolve as e:
             assert e.state is not None and manager is not None
+            if not submit:  # read-only callers (history backfill) must not start solves
+                return e.state, None
             return e.state, manager.submit(e.spot)
 
     @router.post("/hands")
@@ -414,5 +416,11 @@ def hands_router(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
         )
 
-    router.view_for = get_hand  # type: ignore[attr-defined]
+    def view_readonly(hand_id: int) -> dict[str, Any]:
+        with lock:
+            code, settings, seed, actions, grades = load(hand_id)
+        state, _ = play(settings, seed, actions, submit=False)
+        return build_view(hand_id, code, state, grades, True, oracle, None)
+
+    router.view_for = view_readonly  # type: ignore[attr-defined]
     return router

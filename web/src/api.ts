@@ -306,3 +306,67 @@ export const trainApi = {
     }),
   stats: () => call<TrainStat[]>("/api/train/stats"),
 };
+
+// --- history & leak report ---------------------------------------------------------------
+
+export interface HistoryItem {
+  id: number;
+  code: string;
+  started_at: string;
+  finished_at: string | null;
+  status: string;
+  hero?: string;
+  hero_cards?: string[] | null;
+  board?: string[];
+  result_text?: string | null;
+  net_bb?: number | null;
+  ev_loss_bb?: number;
+  decisions?: number;
+  mistakes?: number;
+  flagged?: number;
+  postflop?: boolean;
+}
+
+export interface LeakRow {
+  kind: "preflop" | "postflop";
+  category: string;
+  drill: Record<string, string>;
+  n: number;
+  accuracy: number | null;
+  mistakes: number;
+  ev_loss_bb: number;
+  avg_ev_loss_bb: number | null;
+  tendencies: { text: string; count: number }[];
+  enough_data: boolean;
+}
+
+export interface LeakReport {
+  source: string;
+  summary: {
+    preflop_decisions: number;
+    preflop_accuracy: number | null;
+    postflop_decisions: number;
+    postflop_accuracy: number | null;
+    postflop_ev_loss_bb: number;
+    postflop_avg_ev_loss_bb: number | null;
+    ungraded: number;
+  };
+  top_leaks: LeakRow[];
+  preflop: LeakRow[];
+  postflop: LeakRow[];
+  min_sample: number;
+}
+
+export const historyApi = {
+  hands: (limit: number, offset: number) =>
+    call<{ total: number; items: HistoryItem[] }>(`/api/history/hands?limit=${limit}&offset=${offset}`),
+  leaks: (source: string, days?: number) =>
+    call<LeakReport>(`/api/history/leaks${qs({ source, days: days ? String(days) : undefined })}`),
+};
+
+/** Parameters after '?' in the location hash, e.g. #train?tab=preflop&position=BB. */
+export function hashParams(): URLSearchParams {
+  const h = window.location.hash;
+  const i = h.indexOf("?");
+  return new URLSearchParams(i >= 0 ? h.slice(i + 1) : "");
+}

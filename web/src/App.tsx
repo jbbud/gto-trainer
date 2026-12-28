@@ -1,19 +1,24 @@
 import { useEffect, useState } from "react";
 import { DrillsPage } from "./components/DrillsPage";
 import { TablePage } from "./components/TablePage";
+import { ReviewPage } from "./components/ReviewPage";
 import { TrainPage } from "./components/TrainPage";
 
-type Page = "table" | "train" | "drills";
+type Page = "table" | "train" | "review" | "drills";
 
 function pageFromHash(): Page {
-  const h = window.location.hash;
-  return h === "#drills" ? "drills" : h === "#train" ? "train" : "table";
+  const h = window.location.hash.split("?")[0];
+  return h === "#drills" ? "drills" : h === "#train" ? "train" : h === "#review" ? "review" : "table";
 }
 
 export function App() {
   const [page, setPage] = useState<Page>(pageFromHash);
+  const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => {
+      setPage(pageFromHash());
+      setHash(window.location.hash);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -29,12 +34,23 @@ export function App() {
           <a className={page === "train" ? "active" : ""} href="#train">
             Train
           </a>
+          <a className={page === "review" ? "active" : ""} href="#review">
+            Review
+          </a>
           <a className={page === "drills" ? "active" : ""} href="#drills">
             Math drills
           </a>
         </nav>
       </header>
-      {page === "table" ? <TablePage acceptThreshold={10} /> : page === "train" ? <TrainPage /> : <DrillsPage />}
+      {page === "table" ? (
+        <TablePage acceptThreshold={10} />
+      ) : page === "train" ? (
+        <TrainPage key={hash} />
+      ) : page === "review" ? (
+        <ReviewPage />
+      ) : (
+        <DrillsPage />
+      )}
       <footer className="attribution">
         Preflop ranges:{" "}
         <a href="https://github.com/a-hanamoto/leakproof-preflop-ranges" target="_blank" rel="noreferrer">

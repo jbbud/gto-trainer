@@ -73,6 +73,16 @@
 - Solved spots now record their origin (settings, seed, preflop actions; migration 0004). Spots solved before this change have no origin and can't be drilled; new play, lookahead and "prepare" fill the pool.
 - Tests: 116 backend. The UI was driven in headless Chromium for all three modes.
 
+## Done — Review: hand history and leak report (part of Stage 7, pulled forward)
+- **Leak report** (`gto.analytics`, `/api/history/leaks`): graded decisions from the table and from Train drills, grouped by spot.
+  - Preflop categories: seat + open / vs open / vs 3-bet / vs 4-bet+. Postflop: street, facing a bet or not, pot type, IP/OOP.
+  - Each mistake gets a direction (e.g. "folds too much", "bets where the solver checks").
+  - Ranked by mistakes preflop and by EV lost postflop; categories need 3+ decisions to rank.
+  - "Drill this" opens Train with matching filters. Source filter (table / drills / both) and period.
+- **Hand history** (`/api/history/hands`): a summary is stored as each hand progresses; older hands are summarized once, read-only (backfill never starts a solve). Open a hand to see its log and graded decisions with flags; unfinished hands can be continued at the table (`#table?hand=ID`).
+- Preflop grades and Train answers now store structured spot metadata (Train answers from before this change don't count in the report).
+- Tests: 119 backend. The Review page was driven in headless Chromium against a copy of the real database.
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -85,7 +95,7 @@
 
 ## Next
 - **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
-- Smaller: a hand-history review screen (past hands, EV loss per decision); Stage 5 knob to pick your seat/line at the table.
+- Planned next (agreed): postflop range views (13x13 solver strategy grid at a node), Stage 5 seat/line selection at the table, spaced repetition of missed spots. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
 
 ## Open questions
 - `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).

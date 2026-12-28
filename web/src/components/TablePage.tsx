@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { handsApi, type HandView, type Seat } from "../api";
+import { handsApi, hashParams, type HandView, type Seat } from "../api";
 import { DecisionCard } from "./DecisionCard";
 import { PlayingCard } from "./PlayingCard";
 import { SolverStatusLine, SolvingPanel } from "./SolvingPanel";
@@ -92,8 +92,14 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
   }
 
   useEffect(() => {
-    void newHand();
-  }, [newHand]);
+    const resume = Number(hashParams().get("hand")); // #table?hand=ID continues a hand from Review
+    if (resume) {
+      window.history.replaceState(null, "", "#table");
+      void run(() => handsApi.get(resume));
+    } else {
+      void newHand();
+    }
+  }, [newHand, run]);
 
   const reload = useCallback(() => {
     if (view) void run(() => handsApi.get(view.id)).then((v) => v && v.status === "finished" && countHand(v));
