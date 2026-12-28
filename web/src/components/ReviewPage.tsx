@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { handsApi, historyApi, type HandView, type HistoryItem, type LeakReport, type LeakRow } from "../api";
+import {
+  handsApi,
+  historyApi,
+  reviewApi,
+  type HandView,
+  type HistoryItem,
+  type LeakReport,
+  type LeakRow,
+  type ReviewStats,
+} from "../api";
 import { DecisionCard } from "./DecisionCard";
 import { PlayingCard } from "./PlayingCard";
 
@@ -143,6 +152,10 @@ export function ReviewPage() {
   const [total, setTotal] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rstats, setRstats] = useState<ReviewStats | null>(null);
+  useEffect(() => {
+    reviewApi.stats().then(setRstats).catch(() => {});
+  }, []);
 
   useEffect(() => {
     historyApi
@@ -198,6 +211,14 @@ export function ReviewPage() {
             <span className="tile-num">{pct(s.postflop_accuracy)}</span>
             <span className="tile-label">postflop best or in the mix ({s.postflop_decisions})</span>
           </div>
+          {rstats && (
+            <a className="tile tile-link" href="#train?tab=review">
+              <span className="tile-num">{rstats.due_now}</span>
+              <span className="tile-label">
+                spots due for review ({rstats.total} queued, {rstats.mastered} mastered) →
+              </span>
+            </a>
+          )}
           <div className="tile">
             <span className="tile-num">{s.postflop_avg_ev_loss_bb === null ? "–" : `${s.postflop_avg_ev_loss_bb.toFixed(2)} bb`}</span>
             <span className="tile-label">EV lost per postflop decision ({s.postflop_ev_loss_bb.toFixed(1)} bb total)</span>

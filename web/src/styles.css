@@ -309,3 +309,10 @@ a.button.primary { background: var(--accent); color: #06130c; }
 .side .opp-range .bar-track { min-width: 3rem; display: block; }
 .train-page .opp-range { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; }
 .buckets .bar-track { display: block; min-width: 10rem; height: 0.7rem; }
+
+/* --- review queue ----------------------------------------------------------------------- */
+.review-why { margin: 0; }
+.empty-review { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.25rem; }
+.empty-review p { margin: 0; }
+a.tile-link { text-decoration: none; color: inherit; border-color: var(--accent-2); }
+a.tile-link:hover { background: var(--panel-2); }

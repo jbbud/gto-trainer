@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from gto.game.postflop import NeedsSolve, PostflopOracle
-from gto.review import MASTERED_DAYS, backfill, next_due, record, stats
+from gto.review import MASTERED_DAYS, backfill, due_items, record, stats
 from gto.train import TrainError, grade_answer, question_view, state_for
 
 
@@ -45,30 +45,31 @@ def review_router(
 
     @router.get("/next")
     def review_next() -> dict[str, Any]:
-        """The next due spot (skipping, and deactivating, spots that can no longer be rebuilt)."""
+        """The next due spot that can be shown now. Spots whose question can no longer be rebuilt
+        are retired; postflop spots are only skipped while the solver is unavailable."""
         with lock, conn:
             backfill(conn)
-        for _ in range(20):
-            with lock:
-                item = next_due(conn)
-            if item is None:
-                with lock:
-                    return {"item": None, "question": None, "stats": stats(conn)}
+            items = due_items(conn)
+        for item in items:
             try:
-                kind, state = state_for(item["token"], conn)
-                if state.street != "preflop" and oracle is None:
-                    raise TrainError("postflop review needs the solver")
-                view = question_view("review", state, item["token"])
-            except (TrainError, NeedsSolve, ValueError) as e:
+                _, state = state_for(item["token"], conn)
+            except (TrainError, ValueError) as e:
                 with lock, conn:
                     conn.execute(
                         "UPDATE review_items SET active = 0, note = ? WHERE id = ?",
                         (f"retired: {e}", item["id"]),
                     )
                 continue
+            if state.street != "preflop" and oracle is None:
+                continue  # temporary: keep it for when the solver is back
             with lock:
-                return {"item": item_info(item), "question": view, "stats": stats(conn)}
-        raise HTTPException(500, "could not rebuild any due review spot")
+                return {
+                    "item": item_info(item),
+                    "question": question_view("review", state, item["token"]),
+                    "stats": stats(conn),
+                }
+        with lock:
+            return {"item": None, "question": None, "stats": stats(conn)}
 
     @router.post("/{item_id}/answer")
     def review_answer(item_id: int, req: ReviewAnswer) -> dict[str, Any]:

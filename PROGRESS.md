@@ -101,6 +101,17 @@
   - The solver wrapper's query now also returns the opponent's combos, reach weights and equity.
 - Tests: 133 backend. The UI was driven in headless Chromium (seat/spot filter, study panels, range columns).
 
+## Done — Spaced repetition (part of Stage 7, pulled forward)
+- **Review queue** (`gto.review`, `/api/review/*`, Train page "Review queue" tab, a tile on Review):
+  - What gets queued: table mistakes/blunders, wrong Train answers, and flagged decisions; earlier ones are backfilled.
+  - Each item replays the exact spot.
+  - Schedule: wrong → 10 minutes; right → 1 day, 3 days, then interval × ease; 21+ days counts as mastered.
+  - Solves behind queued items are kept out of cache eviction.
+  - Review answers are logged separately, so repeats don't skew the leak report.
+  - Items whose spot can't be rebuilt are retired; postflop items are only skipped while the solver is unavailable.
+- **Fix**: snapshots and hand codes stored under older settings schemas are verified against the settings as stored. Your three earliest decisions failed to load before this.
+- Tests: 138 backend. Checked against a consistent snapshot of the real database (16 spots queued from your history).
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -113,7 +124,7 @@
 
 ## Next
 - **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
-- Planned next (agreed): spaced repetition of missed spots. Later Stage 5 knobs: stack depth (needs charts for other depths), rake, board-texture filters. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
+- Remaining ideas: Stage 4 bots (deferred until baseline play is solid), more Stage 5 knobs (stack depth needs charts for other depths; rake; board-texture filters), frequency-match reports (Stage 7). Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
 
 ## Open questions
 - `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).

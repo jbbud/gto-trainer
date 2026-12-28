@@ -261,15 +261,11 @@ class ScenarioSettings(_Model):
         return cls.model_validate(obj)
 
     def canonical_json(self) -> str:
-        obj = self.to_json_obj()
-        _reject_floats(obj)
-        return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return canonical_settings_json(self.to_json_obj())
 
     def hash_bytes(self) -> bytes:
         """8-byte BLAKE2b of the canonical JSON; goes into the hand code."""
-        return hashlib.blake2b(
-            self.canonical_json().encode("utf-8"), digest_size=8, person=b"gto-settings-v1"
-        ).digest()
+        return settings_hash_of(self.to_json_obj())
 
     def hash_hex(self) -> str:
         return self.hash_bytes().hex()
@@ -283,6 +279,19 @@ class UserPrefs(_Model):
     """Preflop: an action with chart frequency >= this is 'acceptable' (DESIGN.md 6.1)."""
     within_mix_threshold_pct: Pct = 10
     """Postflop: solver frequency above which a pick is flagged 'within the mix'."""
+
+
+def canonical_settings_json(obj: dict[str, Any]) -> str:
+    _reject_floats(obj)
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def settings_hash_of(obj: dict[str, Any]) -> bytes:
+    """Hash of a settings JSON object exactly as given. Use this to verify stored settings:
+    parsing old settings adds newer fields with defaults, which would change the hash."""
+    return hashlib.blake2b(
+        canonical_settings_json(obj).encode("utf-8"), digest_size=8, person=b"gto-settings-v1"
+    ).digest()
 
 
 def _reject_floats(obj: Any, path: str = "$") -> None:

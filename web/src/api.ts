@@ -265,7 +265,7 @@ export const handsApi = {
 
 // --- training (Stage 6 drills) -------------------------------------------------------------
 
-export type TrainKind = "preflop" | "postflop" | "flagged";
+export type TrainKind = "preflop" | "postflop" | "flagged" | "review";
 
 export interface TrainQuestion {
   kind: TrainKind;
@@ -331,6 +331,42 @@ export const trainApi = {
   stats: () => call<TrainStat[]>("/api/train/stats"),
   opponentRange: (token: string) =>
     call<{ range: OpponentRange | null }>(`/api/train/opponent-range?token=${encodeURIComponent(token)}`),
+};
+
+// --- spaced repetition -----------------------------------------------------------------------
+
+export interface ReviewStats {
+  due_now: number;
+  due_today: number;
+  total: number;
+  mastered: number;
+  next_due_at: string | null;
+}
+
+export interface ReviewItem {
+  id: number;
+  reason: "mistake" | "flagged";
+  note: string | null;
+  first_seen: string;
+  reps: number;
+  lapses: number;
+  interval_days: number;
+  last_result: string | null;
+}
+
+export type ReviewGrade = TrainGrade & {
+  schedule: { due_at: string; interval_days: number; mastered: boolean };
+  stats: ReviewStats;
+};
+
+export const reviewApi = {
+  stats: () => call<ReviewStats>("/api/review/stats"),
+  next: () => call<{ item: ReviewItem | null; question: TrainQuestion | null; stats: ReviewStats }>("/api/review/next"),
+  answer: (id: number, index: number, timeMs: number) =>
+    call<ReviewGrade>(`/api/review/${id}/answer`, {
+      method: "POST",
+      body: JSON.stringify({ index, time_ms: Math.round(timeMs) }),
+    }),
 };
 
 // --- history & leak report ---------------------------------------------------------------

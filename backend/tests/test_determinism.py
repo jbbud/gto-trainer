@@ -133,3 +133,16 @@ def test_seed_serialized_as_string() -> None:
     wire = state_to_json(s)
     assert wire["seed"] == str(2**64 - 1)
     assert state_from_json(json.loads(json.dumps(wire))) == s
+
+
+def test_snapshot_from_older_settings_schema_loads() -> None:
+    """Snapshots stored before newer settings fields existed still load and verify."""
+    from gto.settings import ScenarioSettings, settings_hash_of
+
+    s = new_hand(ScenarioSettings(), 4242)
+    wire = state_to_json(s)
+    old = copy.deepcopy(wire)
+    for key in ("postflop", "add_allin_threshold_pct", "merging_threshold_pct"):
+        old["settings"]["bet_menu"].pop(key)  # fields added in Stage 3
+    old["settings_hash"] = settings_hash_of(old["settings"]).hex()
+    assert state_from_json(old) == s  # parsed with today's defaults for the missing fields

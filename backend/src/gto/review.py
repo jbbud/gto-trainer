@@ -145,12 +145,11 @@ def backfill(conn: sqlite3.Connection) -> int:
     return n
 
 
-def next_due(conn: sqlite3.Connection) -> sqlite3.Row | None:
-    row: sqlite3.Row | None = conn.execute(
-        "SELECT * FROM review_items WHERE active = 1 AND due_at <= ? ORDER BY due_at LIMIT 1",
-        (_iso(now()),),
-    ).fetchone()
-    return row
+def due_items(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM review_items WHERE active = 1 AND due_at <= ? ORDER BY due_at LIMIT ?",
+        (_iso(now()), limit),
+    ).fetchall()
 
 
 def record(conn: sqlite3.Connection, item: sqlite3.Row, correct: bool, verdict: str) -> Schedule:

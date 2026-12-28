@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hashParams, type OpponentRange, trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
+import { hashParams, type OpponentRange, type ReviewGrade, type ReviewItem, type ReviewStats, reviewApi, trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
 import { GradeCard } from "./GradeCard";
 import { OpponentRangePanel } from "./OpponentRange";
 import { PlayingCard } from "./PlayingCard";
@@ -18,7 +18,19 @@ const TAB_LABEL: Record<TrainKind, string> = {
   preflop: "Preflop quiz",
   postflop: "Postflop spots",
   flagged: "Flagged replay",
+  review: "Review queue",
 };
+
+function whenText(iso: string | null): string {
+  if (!iso) return "";
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 60_000) return "in a minute";
+  const min = Math.round(ms / 60_000);
+  if (min < 90) return `in ${min} minutes`;
+  const h = Math.round(min / 60);
+  if (h < 36) return `in ${h} hours`;
+  return `in ${Math.round(h / 24)} days`;
+}
 
 function QuestionCard({
   q,
@@ -103,6 +115,8 @@ export function TrainPage() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [stats, setStats] = useState<TrainStat[]>([]);
+  const [rstats, setRstats] = useState<ReviewStats | null>(null);
+  const [item, setItem] = useState<ReviewItem | null>(null);
   const [study, setStudy] = useState(() => localStorage.getItem("studyMode") === "1");
   const [oppRange, setOppRange] = useState<OpponentRange | null>(null);
   useEffect(() => localStorage.setItem("studyMode", study ? "1" : "0"), [study]);
@@ -127,6 +141,7 @@ export function TrainPage() {
       })
       .catch(() => {});
     trainApi.flagged().then(setFlagged).catch(() => {});
+    reviewApi.stats().then(setRstats).catch(() => {});
   }, []);
 
   const load = useCallback(
@@ -151,7 +166,19 @@ export function TrainPage() {
   const next = useCallback(() => {
     if (tab === "preflop") void load(() => trainApi.preflop(position, situation));
     else if (tab === "postflop") void load(() => trainApi.postflop(matchup));
-    else {
+    else if (tab === "review") {
+      setGrade(null);
+      setError(null);
+      reviewApi
+        .next()
+        .then((r) => {
+          setItem(r.item);
+          setQ(r.question);
+          setRstats(r.stats);
+          startedAt.current = performance.now();
+        })
+        .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    } else {
       setQ(null);
       setGrade(null);
       refreshMeta();
@@ -172,8 +199,22 @@ export function TrainPage() {
     if (!q || grade) return;
     setBusy(true);
     try {
-      const g = await trainApi.answer(q.token, index, performance.now() - startedAt.current);
-      setGrade(g);
+      const ms = performance.now() - startedAt.current;
+      if (tab === "review" && item) {
+        const g: ReviewGrade = await reviewApi.answer(item.id, index, ms);
+        setGrade(g);
+        setRstats(g.stats);
+        setNote(
+          g.schedule.mastered
+            ? "Mastered: this spot comes back only occasionally now."
+            : g.correct
+              ? `Right. Next review ${whenText(g.schedule.due_at)}.`
+              : "Not yet. It comes back in 10 minutes.",
+        );
+      } else {
+        const g = await trainApi.answer(q.token, index, ms);
+        setGrade(g);
+      }
       refreshMeta();
     } catch (e) {
       setError(String(e));
@@ -206,10 +247,11 @@ export function TrainPage() {
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>
               {TAB_LABEL[k]}
               {k === "flagged" && flagged.length > 0 ? ` (${flagged.length})` : ""}
+              {k === "review" && rstats ? ` (${rstats.due_now} due)` : ""}
             </button>
           ))}
         </div>
-        {tab !== "flagged" && (
+        {(tab === "preflop" || tab === "postflop") && (
           <button className="secondary" onClick={next} disabled={busy}>
             New question
           </button>
@@ -262,7 +304,24 @@ export function TrainPage() {
         )}
       </div>
 
-      {note && tab === "postflop" && <p className="help">{note}</p>}
+      {note && (tab === "postflop" || (tab === "review" && grade)) && <p className="help">{note}</p>}
+      {tab === "review" && item && !grade && (
+        <p className="help review-why">
+          {item.reason === "flagged" ? "You flagged this spot." : "You missed this spot"}
+          {item.note ? ` — first time: ${item.note}` : "."} Reviewed {item.reps} time{item.reps === 1 ? "" : "s"} in a
+          row correctly{item.lapses ? `, missed ${item.lapses}×` : ""}.
+        </p>
+      )}
+      {tab === "review" && !q && rstats && !error && (
+        <section className="empty-review">
+          <p>
+            <b>Nothing due right now.</b>{" "}
+            {rstats.total === 0
+              ? "Spots you get wrong at the table or in drills, and anything you flag, will show up here."
+              : `${rstats.total} spots in the queue (${rstats.mastered} mastered); the next one is due ${whenText(rstats.next_due_at)}.`}
+          </p>
+        </section>
+      )}
       {error && <div className="error">{error}</div>}
 
       {tab === "flagged" && !q && (
@@ -307,7 +366,7 @@ export function TrainPage() {
         <section className="grades">
           {grade.kind === "postflop" ? <PostflopGradeCard grade={grade} /> : <GradeCard grade={grade} />}
           <button ref={nextRef} className="primary" onClick={next}>
-            {tab === "flagged" ? "Back to flagged list" : "Next question"}
+            {tab === "flagged" ? "Back to flagged list" : tab === "review" ? "Next due spot" : "Next question"}
           </button>
         </section>
       )}

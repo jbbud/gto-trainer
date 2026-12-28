@@ -24,7 +24,7 @@ from gto.engine.state import (
     HandResult,
     PotResult,
 )
-from gto.settings import POSITIONS, ScenarioSettings
+from gto.settings import POSITIONS, ScenarioSettings, settings_hash_of
 
 STATE_FORMAT_VERSION = 1
 
@@ -178,7 +178,8 @@ def state_from_json(obj: dict[str, Any], *, verify: bool = True) -> GameState:
         parsed = _parse_snapshot(obj)
     except (KeyError, TypeError, IndexError) as e:
         raise StateFormatError(f"malformed state: {e!r}") from e
-    if parsed.settings.hash_hex() != obj.get("settings_hash"):
+    # Verify against the settings as stored (older snapshots predate newer settings fields).
+    if settings_hash_of(obj["settings"]).hex() != obj.get("settings_hash"):
         raise StateFormatError("settings_hash does not match embedded settings")
     if not verify:
         return parsed
