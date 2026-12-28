@@ -90,6 +90,17 @@
 - "What to notice" names your hand's group and how the solver plays that group. Grade cards have a "Whole range in this spot" section; bet sizes get distinct shades.
 - Tests: 131 backend (including hand-group cases and range-view invariants in the end-to-end solve test).
 
+## Done — Seat/spot selection and the opponent's range
+- **Seat and spot at the table** (Stage 5 knob, partly):
+  - Pick your seat, and optionally "folded to you" or "facing an open from <seat>" (`scenario.action_line`).
+  - Deals are drawn until the bots' chart play produces the spot (under 20 ms per deal), so hand codes replay exactly.
+  - The lookahead keeps a queue per settings.
+- **Opponent's range** (deliberately placed):
+  - Main place: the grade card, beside your own range, because comparing ranges is how you read range and nut advantage. Postflop shows their hand-strength groups and a density grid, plus a "Range check" sentence in What to notice. Preflop, facing a raise, shows the raiser's chart range and width.
+  - Study mode (off by default, at the table and in Train) shows the opponent's range before you decide. Estimating it yourself is the skill being trained, so it's opt-in.
+  - The solver wrapper's query now also returns the opponent's combos, reach weights and equity.
+- Tests: 133 backend. The UI was driven in headless Chromium (seat/spot filter, study panels, range columns).
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -102,7 +113,7 @@
 
 ## Next
 - **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
-- Planned next (agreed): Stage 5 seat/line selection at the table, then spaced repetition of missed spots. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
+- Planned next (agreed): spaced repetition of missed spots. Later Stage 5 knobs: stack depth (needs charts for other depths), rake, board-texture filters. Stage 4 bots deferred until your baseline GTO play is solid (watch postflop EV lost per decision in Review).
 
 ## Open questions
 - `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).

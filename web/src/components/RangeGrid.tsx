@@ -45,14 +45,17 @@ export function RangeGrid({
   chart,
   highlight,
   reach,
+  colorsOverride,
 }: {
   actions: string[];
   chart: Record<string, number[]>;
   highlight?: string;
   /** Share of each class that is in range here (0..1); fades thin classes. */
   reach?: Record<string, number>;
+  /** Override the per-action colours. */
+  colorsOverride?: string[];
 }) {
-  const colors = actionColors(actions);
+  const colors = colorsOverride ?? actionColors(actions);
   return (
     <div className="range">
       <div className="range-grid" role="img" aria-label="Chart for this spot by hand class">

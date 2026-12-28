@@ -136,6 +136,9 @@ export interface PreflopGrade {
   takeaway: string;
   chart: Record<string, number[]>;
   chart_line: string;
+  opp_position?: string | null;
+  opp_range?: Record<string, number>;
+  opp_width?: number | null;
 }
 
 export type PostflopVerdict = "best" | "in_mix" | "small" | "mistake" | "blunder" | "off_range";
@@ -165,6 +168,19 @@ export interface PostflopGrade {
   chart_reach?: Record<string, number>;
   buckets?: { name: string; share: number; mix: number[] }[];
   hero_bucket?: string | null;
+  opp_position?: string | null;
+  opp_chart_reach?: Record<string, number>;
+  opp_buckets?: { name: string; share: number }[];
+}
+
+export interface OpponentRange {
+  street: string;
+  position: string;
+  chart?: Record<string, number>; // preflop: class -> weight
+  width?: number;
+  chart_reach?: Record<string, number>; // postflop: class -> share in range
+  buckets?: { name: string; share: number }[];
+  comparison?: string;
 }
 
 export type Grade = PreflopGrade | PostflopGrade;
@@ -229,8 +245,12 @@ export const handsApi = {
     es.onerror = () => es.close();
     return () => es.close();
   },
-  create: (code?: string) =>
-    call<HandView>("/api/hands", { method: "POST", body: JSON.stringify(code ? { code } : {}) }),
+  create: (code?: string, seat?: string, line?: string) =>
+    call<HandView>("/api/hands", {
+      method: "POST",
+      body: JSON.stringify(code ? { code } : { seat: seat || null, line: line || null }),
+    }),
+  opponentRange: (handId: number) => call<{ range: OpponentRange | null }>(`/api/hands/${handId}/opponent-range`),
   get: (id: number) => call<HandView>(`/api/hands/${id}`),
   act: (view: HandView, index: number, acceptThresholdPct: number) =>
     call<HandView>(`/api/hands/${view.id}/act`, {
@@ -309,6 +329,8 @@ export const trainApi = {
       body: JSON.stringify({ token, index, time_ms: Math.round(timeMs) }),
     }),
   stats: () => call<TrainStat[]>("/api/train/stats"),
+  opponentRange: (token: string) =>
+    call<{ range: OpponentRange | null }>(`/api/train/opponent-range?token=${encodeURIComponent(token)}`),
 };
 
 // --- history & leak report ---------------------------------------------------------------

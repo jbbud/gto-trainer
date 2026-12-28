@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hashParams, trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
+import { hashParams, type OpponentRange, trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
 import { GradeCard } from "./GradeCard";
+import { OpponentRangePanel } from "./OpponentRange";
 import { PlayingCard } from "./PlayingCard";
 import { PostflopGradeCard } from "./PostflopGradeCard";
 import { SolverStatusLine } from "./SolvingPanel";
@@ -102,6 +103,17 @@ export function TrainPage() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [stats, setStats] = useState<TrainStat[]>([]);
+  const [study, setStudy] = useState(() => localStorage.getItem("studyMode") === "1");
+  const [oppRange, setOppRange] = useState<OpponentRange | null>(null);
+  useEffect(() => localStorage.setItem("studyMode", study ? "1" : "0"), [study]);
+  useEffect(() => {
+    setOppRange(null);
+    if (!study || !q || grade) return;
+    trainApi
+      .opponentRange(q.token)
+      .then((r) => setOppRange(r.range))
+      .catch(() => {});
+  }, [study, q, grade]);
   const startedAt = useRef(0);
   const nextRef = useRef<HTMLButtonElement>(null);
 
@@ -202,6 +214,10 @@ export function TrainPage() {
             New question
           </button>
         )}
+        <label className="control check">
+          <input type="checkbox" checked={study} onChange={(e) => setStudy(e.target.checked)} />
+          Study mode
+        </label>
         {tab === "preflop" && (
           <>
             <label className="control">
@@ -285,6 +301,7 @@ export function TrainPage() {
       )}
 
       {q && <QuestionCard q={q} grade={grade} busy={busy} onAnswer={(i) => void answer(i)} />}
+      {q && !grade && study && oppRange && <OpponentRangePanel range={oppRange} />}
 
       {grade && (
         <section className="grades">

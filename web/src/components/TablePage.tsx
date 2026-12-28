@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { handsApi, hashParams, type HandView, type Seat } from "../api";
+import { handsApi, hashParams, type HandView, type OpponentRange, type Seat } from "../api";
+import { OpponentRangePanel } from "./OpponentRange";
 import { DecisionCard } from "./DecisionCard";
 import { PlayingCard } from "./PlayingCard";
 import { SolverStatusLine, SolvingPanel } from "./SolvingPanel";
@@ -12,6 +13,17 @@ const SLOT_ANGLES = [90, 150, 210, 270, 330, 30];
 function slotStyle(slot: number): React.CSSProperties {
   const a = (SLOT_ANGLES[slot] * Math.PI) / 180;
   return { left: `${50 + 44 * Math.cos(a)}%`, top: `${50 + 40 * Math.sin(a)}%` };
+}
+
+const SEATS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"];
+
+/** Spots available for a seat: folded to you (not BB), or facing an open from an earlier seat. */
+function spotsFor(seat: string): [string, string][] {
+  if (!seat) return [];
+  const i = SEATS.indexOf(seat);
+  const out: [string, string][] = seat === "BB" ? [] : [["open", "Folded to you"]];
+  for (const opener of SEATS.slice(0, Math.min(i, 5))) out.push([`vs_open:${opener}`, `Facing an open from ${opener}`]);
+  return out;
 }
 
 function plural(n: number, word: string): string {
@@ -53,9 +65,23 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
     () => (localStorage.getItem("feedbackMode") as FeedbackMode) || "learning",
   );
   const [codeInput, setCodeInput] = useState("");
+  const [seat, setSeat] = useState(() => localStorage.getItem("seat") ?? "");
+  const [line, setLine] = useState(() => localStorage.getItem("line") ?? "");
+  const [study, setStudy] = useState(() => localStorage.getItem("studyMode") === "1");
+  const [oppRange, setOppRange] = useState<OpponentRange | null>(null);
   const [session, setSession] = useState({ hands: 0, decisions: 0, mistakes: 0, net: 0, evLoss: 0 });
 
   useEffect(() => localStorage.setItem("feedbackMode", mode), [mode]);
+  useEffect(() => {
+    localStorage.setItem("seat", seat);
+    localStorage.setItem("line", line);
+    localStorage.setItem("studyMode", study ? "1" : "0");
+  }, [seat, line, study]);
+  // a spot only makes sense for some seats; drop it when the seat changes to an incompatible one
+  const spotOptions = spotsFor(seat);
+  useEffect(() => {
+    if (line && !spotOptions.some(([v]) => v === line)) setLine("");
+  }, [seat]);
 
   const run = useCallback(async (f: () => Promise<HandView>) => {
     setBusy(true);
@@ -74,10 +100,10 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
 
   const newHand = useCallback(
     (code?: string) =>
-      run(() => handsApi.create(code)).then((v) => {
+      run(() => handsApi.create(code, seat, line)).then((v) => {
         if (v && v.status === "finished") countHand(v);
       }),
-    [run],
+    [run, seat, line],
   );
 
   function countHand(v: HandView) {
@@ -111,6 +137,16 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
     if (v && v.status === "finished") countHand(v);
   }
 
+  const viewKey = view ? `${view.id}-${view.decisions}-${view.status}` : "";
+  useEffect(() => {
+    setOppRange(null);
+    if (!study || !view || view.status !== "your_turn") return;
+    handsApi
+      .opponentRange(view.id)
+      .then((r) => setOppRange(r.range))
+      .catch(() => {});
+  }, [study, viewKey]);
+
   if (!view) {
     return <main className="table-page">{error ? <div className="error">{error}</div> : "Dealing…"}</main>;
   }
@@ -143,6 +179,30 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
             Load
           </button>
         </form>
+        <label className="control">
+          Seat
+          <select value={seat} onChange={(e) => setSeat(e.target.value)}>
+            <option value="">Random</option>
+            {SEATS.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label className="control">
+          Spot
+          <select value={line} onChange={(e) => setLine(e.target.value)} disabled={!seat}>
+            <option value="">Any</option>
+            {spotOptions.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="control check">
+          <input type="checkbox" checked={study} onChange={(e) => setStudy(e.target.checked)} />
+          Study mode (show opponent's range)
+        </label>
         <SolverStatusLine />
         <div className="segmented" role="radiogroup" aria-label="Feedback">
           {(["learning", "review"] as const).map((m) => (
@@ -218,6 +278,7 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
               </li>
             ))}
           </ol>
+          {study && oppRange && <OpponentRangePanel range={oppRange} />}
         </aside>
       </div>
 

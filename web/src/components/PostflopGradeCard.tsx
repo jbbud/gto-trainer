@@ -1,5 +1,6 @@
 import type { PostflopGrade } from "../api";
 import { PlayingCard } from "./PlayingCard";
+import { DensityGrid, GroupShares } from "./OpponentRange";
 import { RangeGrid, actionColors } from "./RangeGrid";
 
 const LABEL = {
@@ -108,8 +109,20 @@ export function PostflopGradeCard({ grade }: { grade: PostflopGrade }) {
             How the solver plays every hand it can have here. Thinking in ranges means asking what your whole range
             does, not just this hand: which groups bet, which check, and why.
           </p>
-          <RangeBuckets grade={grade} colors={colors} />
-          <RangeGrid actions={grade.actions} chart={grade.chart} highlight={grade.hand_class} reach={grade.chart_reach} />
+          <div className="range-columns">
+            <div>
+              <h3>Your range: how the solver plays it</h3>
+              <RangeBuckets grade={grade} colors={colors} />
+              <RangeGrid actions={grade.actions} chart={grade.chart} highlight={grade.hand_class} reach={grade.chart_reach} />
+            </div>
+            {grade.opp_buckets && grade.opp_buckets.length > 0 && (
+              <div>
+                <h3>{grade.opp_position}'s range here</h3>
+                <GroupShares groups={grade.opp_buckets} />
+                {grade.opp_chart_reach && <DensityGrid weights={grade.opp_chart_reach} />}
+              </div>
+            )}
+          </div>
         </details>
       )}
       <div className="coach">

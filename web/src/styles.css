@@ -293,3 +293,19 @@ a.button.primary { background: var(--accent); color: #06130c; }
 .buckets tr.chosen td:first-child { font-weight: 700; }
 .stack-bar { display: flex; height: 1.1rem; border-radius: 4px; overflow: hidden; background: var(--panel-2); min-width: 14rem; }
 .stack-bar span { display: grid; place-items: center; font-size: 0.7rem; color: white; text-shadow: 0 0 2px #000; }
+
+/* --- opponent range & seat selection --------------------------------------------------- */
+.control.check { gap: 0.35rem; cursor: pointer; }
+.control.check input { width: auto; }
+.range-columns { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
+.range-columns > div + div { border-top: 1px solid var(--border); padding-top: 1rem; }
+.range-columns h3 { margin: 0 0 0.4rem; }
+.opp-range { margin-top: 0.75rem; display: grid; gap: 0.4rem; }
+.opp-range h3 { margin: 0; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.side .opp-range .range-grid { grid-template-columns: repeat(13, minmax(0, 1.05rem)); }
+.side .opp-range .cell { height: 1.05rem; font-size: 0; }
+.side .opp-range .legend { display: none; }
+.side .opp-range .buckets td.share { width: 3rem; }
+.side .opp-range .bar-track { min-width: 3rem; display: block; }
+.train-page .opp-range { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; }
+.buckets .bar-track { display: block; min-width: 10rem; height: 0.7rem; }

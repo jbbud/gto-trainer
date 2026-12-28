@@ -1,5 +1,6 @@
 import type { PreflopGrade } from "../api";
 import { PlayingCard } from "./PlayingCard";
+import { DensityGrid } from "./OpponentRange";
 import { RangeGrid, actionColor } from "./RangeGrid";
 
 const VERDICT_LABEL = {
@@ -58,6 +59,14 @@ export function GradeCard({ grade, showChart = true }: { grade: PreflopGrade; sh
           <p>{grade.takeaway}</p>
         </section>
       </div>
+      {grade.opp_range && Object.keys(grade.opp_range).length > 0 && (
+        <details>
+          <summary>
+            {grade.opp_position}'s range when they raised ({Math.round((grade.opp_width ?? 0) * 100)}% of all hands)
+          </summary>
+          <DensityGrid weights={grade.opp_range} />
+        </details>
+      )}
       {showChart && grade.freqs !== null && Object.keys(grade.chart).length > 0 && (
         <details>
           <summary>Whole chart for this spot</summary>
