@@ -33,6 +33,7 @@ from gto.game.postflop import NeedsSolve, PostflopOracle, grade_postflop
 from gto.game.postflop import action_text as postflop_action_text
 from gto.game.preflop_grade import grade_preflop
 from gto.handcode import HandCodeError, encode_for, resolve_code
+from gto.review import enqueue_decision
 from gto.rng import rng_for
 from gto.settings import POSITIONS, ScenarioSettings
 from gto.solver.manager import SolveManager, SolveStatus
@@ -356,7 +357,7 @@ def hands_router(
             grade = asdict(grade_postflop(oracle, state, action, req.within_mix_pct))
             grade |= {"kind": "postflop"}
         with lock, conn:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO decisions (hand_id, idx, street, state_json, action, solver_json, "
                 "ev_loss) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -369,6 +370,7 @@ def hands_router(
                     grade.get("ev_loss_bb"),
                 ),
             )
+            enqueue_decision(conn, int(cur.lastrowid or 0), grade)
         try:
             state, solve = hero_act(state, action, oracle), None
         except NeedsSolve as e:
@@ -388,6 +390,13 @@ def hands_router(
             )
         if cur.rowcount == 0:
             raise HTTPException(404, "no such decision")
+        if req.flagged:
+            with lock, conn:
+                row = conn.execute(
+                    "SELECT id, solver_json FROM decisions WHERE hand_id = ? AND idx = ?",
+                    (hand_id, idx),
+                ).fetchone()
+                enqueue_decision(conn, row["id"], json.loads(row["solver_json"]), flagged=True)
         return {"hand_id": hand_id, "idx": idx, "flagged": req.flagged}
 
     @router.get("/solves")

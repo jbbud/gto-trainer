@@ -32,7 +32,7 @@ from gto.rng import HashRng, check_seed, rng_for
 from gto.settings import POSITIONS, ScenarioSettings
 from gto.solver.spot import spot_for
 
-Kind = Literal["preflop", "postflop", "flagged"]
+Kind = Literal["preflop", "postflop", "flagged", "review"]
 QUIZ_VERSION = 1
 SITUATIONS = {"rfi": (0, 0), "vs_open": (1, 1), "vs_3bet": (2, 2), "vs_4bet": (3, 99)}
 

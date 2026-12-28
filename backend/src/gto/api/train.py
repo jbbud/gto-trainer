@@ -15,6 +15,7 @@ from gto.bots import bot_action
 from gto.engine import apply_action, new_hand
 from gto.game.opponent import opponent_range
 from gto.game.postflop import NeedsSolve, PostflopOracle
+from gto.review import enqueue_train
 from gto.rng import new_seed
 from gto.settings import ScenarioSettings
 from gto.solver.manager import SolveManager
@@ -22,6 +23,7 @@ from gto.solver.spot import spot_for
 from gto.train import (
     SITUATIONS,
     TrainError,
+    decode_token,
     drillable_spots,
     flagged_list,
     flagged_question,
@@ -157,7 +159,7 @@ def train_router(
             "grade": stored,
         }
         with lock, conn:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO drill_attempts (type, mode, difficulty, seed, params_json, answer, "
                 "correct_answer, error, allowed_error, correct, time_ms, time_limit_ms) "
                 "VALUES (?, 'untimed', 0, ?, ?, ?, ?, ?, 0, ?, ?, NULL)",
@@ -171,6 +173,14 @@ def train_router(
                     int(g["correct"]),
                     req.time_ms,
                 ),
+            )
+            tok = decode_token(req.token)
+            enqueue_train(
+                conn,
+                int(cur.lastrowid or 0),
+                req.token,
+                g,
+                str(tok["o"]) if tok.get("k") == "postflop" else None,
             )
         return g | {"train_kind": kind}
 

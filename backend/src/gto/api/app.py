@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from gto.api.hands import hands_router, store_summary
 from gto.api.history import history_router
+from gto.api.review import review_router
 from gto.api.train import train_router
 from gto.db import connect, db_path_from_env
 from gto.drills import DRILLS, GENERATOR_VERSION, generate
@@ -280,6 +281,7 @@ def create_app(
         history_router(conn, lock, hr.view_for, lambda v: store_summary(conn, lock, v))  # type: ignore[attr-defined]
     )
     app.include_router(train_router(conn, lock, oracle, manager, default_settings))
+    app.include_router(review_router(conn, lock, oracle))
 
     if WEB_DIST.is_dir():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

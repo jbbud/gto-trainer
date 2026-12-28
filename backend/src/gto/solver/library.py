@@ -124,12 +124,15 @@ class SolutionLibrary:
         return evicted
 
     def flagged_keys(self) -> set[str]:
-        """Spots referenced by flagged postflop decisions (kept for instant replay)."""
+        """Spots that must stay cached: behind flagged decisions or queued review items."""
         with self.lock:
             rows = self.conn.execute(
                 "SELECT solver_json FROM decisions WHERE flagged = 1"
             ).fetchall()
-        keys = set()
+        from gto.review import pinned_spot_keys
+
+        with self.lock:
+            keys = pinned_spot_keys(self.conn)
         for r in rows:
             meta = (json.loads(r["solver_json"]) or {}).get("meta") or {}
             if isinstance(meta, dict) and meta.get("spot"):
