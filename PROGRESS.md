@@ -65,6 +65,14 @@
 
   The UI was driven in headless Chromium (solving panel, postflop grades, flags).
 
+## Done — Stage 6 drills (pulled forward ahead of Stage 4, at your request)
+- **Train page** (`gto.train`, `/api/train/*`, web `TrainPage`), three modes. Every question is a real game state at your decision, so grading and coaching are the table's own. Questions are tokens the server rebuilds; answers are logged to `drill_attempts` (`train_*`) with per-mode stats.
+  - **Preflop quiz**: a chart decision point with a hand biased toward mixed classes (~1/3 of questions); filter by seat and situation (open / vs open / vs 3-bet / vs 4-bet+).
+  - **Postflop spots**: from solved spots. The drill walks the solver tree with the range's own frequencies to a flop/turn/river decision and gives you a combo sampled from your reach-weighted range there. Filter by matchup. "Prepare 5 more spots" queues solves for spots drawn from bot-only hands (lines appear as often as in play).
+  - **Flagged replay**: any flagged decision, replayed from its saved state.
+- Solved spots now record their origin (settings, seed, preflop actions; migration 0004). Spots solved before this change have no origin and can't be drilled; new play, lookahead and "prepare" fill the pool.
+- Tests: 116 backend. The UI was driven in headless Chromium for all three modes.
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
@@ -77,7 +85,7 @@
 
 ## Next
 - **Stage 4**: deviation dial, leak types, noise model, persistent bot profiles (revealed in review).
-- Stage 6 (later): replay flagged decisions as drills; the cache already keeps flagged spots.
+- Smaller: a hand-history review screen (past hands, EV loss per decision); Stage 5 knob to pick your seat/line at the table.
 
 ## Open questions
 - `.wslconfig` now sets `memory=24GB`; it takes effect after `wsl --shutdown` (not yet run).

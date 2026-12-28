@@ -241,3 +241,14 @@ button.primary:disabled { opacity: 0.6; cursor: default; }
 .flag.on { background: var(--warn); color: #241a05; border-color: var(--warn); }
 .decision .grade header { padding-right: 6rem; }
 .total-loss { text-transform: none; letter-spacing: 0; color: var(--bad); }
+
+/* --- Stage 6: train page -------------------------------------------------------------- */
+.train-page { padding: 1rem 1.5rem 2rem; display: grid; gap: 1rem; max-width: 980px; }
+.train-q .log.inline { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; padding: 0; margin: 0; color: var(--muted); }
+.train-q .log.inline .street { text-transform: capitalize; color: var(--text); font-weight: 600; }
+.train-q .actions { justify-content: flex-start; }
+.act.was-best { outline: 3px solid var(--accent); outline-offset: 2px; }
+.act.was-chosen { box-shadow: 0 0 0 2px #fff inset; }
+button.secondary { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.8rem; cursor: pointer; }
+button.secondary:disabled { opacity: 0.5; cursor: default; }
+.grades > button.primary { justify-self: start; }

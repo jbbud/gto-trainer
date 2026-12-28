@@ -121,7 +121,8 @@ def _range_mix(node: NodeView) -> list[float]:
 
 
 TAKEAWAY_BETTING = (
-    "With the initiative, bet when betting wins more than checking: strong hands bet for value, "
+    "When you can check or bet, bet when betting wins more than checking: strong hands bet for "
+    "value, "
     "and some hands with little showdown value but good equity (draws, overcards) bet as "
     "bluffs. Small bets on boards that favour your range let you bet often; big bets polarize "
     "(strong hands and bluffs, few medium hands). Check hands that do well at showdown but "

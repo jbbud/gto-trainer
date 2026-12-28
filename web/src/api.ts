@@ -60,7 +60,15 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) {
-    throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+    const text = await res.text();
+    let detail = text;
+    try {
+      const d = JSON.parse(text).detail;
+      if (typeof d === "string") detail = d;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail || `${res.status} ${res.statusText}`);
   }
   return (await res.json()) as T;
 }
@@ -229,4 +237,72 @@ export const handsApi = {
         accept_threshold_pct: acceptThresholdPct,
       }),
     }),
+};
+
+// --- training (Stage 6 drills) -------------------------------------------------------------
+
+export type TrainKind = "preflop" | "postflop" | "flagged";
+
+export interface TrainQuestion {
+  kind: TrainKind;
+  token: string;
+  street: string;
+  position: string;
+  hand: string[];
+  board: string[];
+  pot_bb: number;
+  to_call_bb: number;
+  stack_bb: number;
+  log: { street: string; position: string; text: string; is_hero: boolean }[];
+  legal: { index: number; text: string; type: string }[];
+}
+
+export type TrainGrade = Grade & { correct: boolean; best_index: number | null; train_kind: TrainKind };
+
+export interface FlaggedItem {
+  decision_id: number;
+  hand_id: number;
+  idx: number;
+  street: string;
+  situation: string | null;
+  hand: string[] | null;
+  verdict: string | null;
+  ev_loss_bb: number | null;
+  when: string;
+}
+
+export interface TrainStat {
+  kind: TrainKind;
+  attempts: number;
+  correct: number;
+  accuracy: number;
+  avg_ev_loss_bb: number | null;
+}
+
+function qs(params: Record<string, string | undefined>): string {
+  const p = Object.entries(params).filter(([, v]) => v);
+  return p.length ? "?" + new URLSearchParams(p as [string, string][]).toString() : "";
+}
+
+export const trainApi = {
+  preflop: (position?: string, situation?: string) =>
+    call<TrainQuestion>(`/api/train/preflop/question${qs({ position, situation })}`),
+  postflop: (matchup?: string) => call<TrainQuestion>(`/api/train/postflop/question${qs({ matchup })}`),
+  matchups: () =>
+    call<{ enabled: boolean; matchups: { matchup: string; spots: number }[]; solving: number }>(
+      "/api/train/postflop/matchups",
+    ),
+  prepare: (count: number, matchup?: string) =>
+    call<{ queued: number; minutes_estimate: number }>("/api/train/postflop/prepare", {
+      method: "POST",
+      body: JSON.stringify({ count, matchup: matchup || null }),
+    }),
+  flagged: () => call<FlaggedItem[]>("/api/train/flagged"),
+  flaggedQuestion: (decisionId: number) => call<TrainQuestion>(`/api/train/flagged/${decisionId}/question`),
+  answer: (token: string, index: number, timeMs: number) =>
+    call<TrainGrade>("/api/train/answer", {
+      method: "POST",
+      body: JSON.stringify({ token, index, time_ms: Math.round(timeMs) }),
+    }),
+  stats: () => call<TrainStat[]>("/api/train/stats"),
 };

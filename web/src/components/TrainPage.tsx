@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { trainApi, type FlaggedItem, type TrainGrade, type TrainKind, type TrainQuestion, type TrainStat } from "../api";
+import { GradeCard } from "./GradeCard";
+import { PlayingCard } from "./PlayingCard";
+import { PostflopGradeCard } from "./PostflopGradeCard";
+import { SolverStatusLine } from "./SolvingPanel";
+
+const POSITIONS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"];
+const SITUATIONS: [string, string][] = [
+  ["", "Any situation"],
+  ["rfi", "Folded to you (open)"],
+  ["vs_open", "Facing an open"],
+  ["vs_3bet", "Facing a 3-bet"],
+  ["vs_4bet", "Facing a 4-bet or shove"],
+];
+const TAB_LABEL: Record<TrainKind, string> = {
+  preflop: "Preflop quiz",
+  postflop: "Postflop spots",
+  flagged: "Flagged replay",
+};
+
+function QuestionCard({
+  q,
+  grade,
+  busy,
+  onAnswer,
+}: {
+  q: TrainQuestion;
+  grade: TrainGrade | null;
+  busy: boolean;
+  onAnswer: (index: number) => void;
+}) {
+  return (
+    <section className="question train-q">
+      <header className="question-head">
+        <span className="drill-name">
+          You are {q.position}, {q.street}
+        </span>
+        <span className="badge subtle">pot {q.pot_bb} bb</span>
+        {q.to_call_bb > 0 && <span className="badge subtle">to call {q.to_call_bb} bb</span>}
+        <span className="badge subtle">{q.stack_bb} bb behind</span>
+      </header>
+      <div className="cards">
+        <div className="card-row">
+          <span className="card-row-label">You</span>
+          <span className="card-row-cards">
+            {q.hand.map((c) => (
+              <PlayingCard key={c} card={c} />
+            ))}
+          </span>
+        </div>
+        {q.board.length > 0 && (
+          <div className="card-row">
+            <span className="card-row-label">Board</span>
+            <span className="card-row-cards">
+              {q.board.map((c) => (
+                <PlayingCard key={c} card={c} />
+              ))}
+            </span>
+          </div>
+        )}
+      </div>
+      <ol className="log inline">
+        {q.log.length === 0 && <li>Folded to you.</li>}
+        {q.log.map((l, k) => (
+          <li key={k} className={l.is_hero ? "mine" : ""}>
+            {l.street !== "preflop" && (k === 0 || q.log[k - 1].street !== l.street) && (
+              <span className="street">{l.street}: </span>
+            )}
+            <span className="pos">{l.position}</span> {l.text}
+          </li>
+        ))}
+      </ol>
+      <div className="actions">
+        {q.legal.map((a) => (
+          <button
+            key={a.index}
+            className={`act act-${a.type} ${grade && grade.best_index === a.index ? "was-best" : ""} ${grade && grade.chosen === a.index ? "was-chosen" : ""}`}
+            onClick={() => onAnswer(a.index)}
+            disabled={busy || grade !== null}
+          >
+            {a.text}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function TrainPage() {
+  const [tab, setTab] = useState<TrainKind>("preflop");
+  const [position, setPosition] = useState("");
+  const [situation, setSituation] = useState("");
+  const [matchup, setMatchup] = useState("");
+  const [matchups, setMatchups] = useState<{ matchup: string; spots: number }[]>([]);
+  const [postflopEnabled, setPostflopEnabled] = useState(true);
+  const [flagged, setFlagged] = useState<FlaggedItem[]>([]);
+  const [q, setQ] = useState<TrainQuestion | null>(null);
+  const [grade, setGrade] = useState<TrainGrade | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [stats, setStats] = useState<TrainStat[]>([]);
+  const startedAt = useRef(0);
+  const nextRef = useRef<HTMLButtonElement>(null);
+
+  const refreshMeta = useCallback(() => {
+    trainApi.stats().then(setStats).catch(() => {});
+    trainApi
+      .matchups()
+      .then((m) => {
+        setMatchups(m.matchups);
+        setPostflopEnabled(m.enabled);
+      })
+      .catch(() => {});
+    trainApi.flagged().then(setFlagged).catch(() => {});
+  }, []);
+
+  const load = useCallback(
+    async (f: () => Promise<TrainQuestion>) => {
+      setBusy(true);
+      setError(null);
+      setGrade(null);
+      try {
+        const nq = await f();
+        setQ(nq);
+        startedAt.current = performance.now();
+      } catch (e) {
+        setQ(null);
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
+  const next = useCallback(() => {
+    if (tab === "preflop") void load(() => trainApi.preflop(position, situation));
+    else if (tab === "postflop") void load(() => trainApi.postflop(matchup));
+    else {
+      setQ(null);
+      setGrade(null);
+      refreshMeta();
+    }
+  }, [tab, position, situation, matchup, load, refreshMeta]);
+
+  useEffect(() => {
+    refreshMeta();
+  }, [refreshMeta]);
+  useEffect(() => {
+    next();
+  }, [next]);
+  useEffect(() => {
+    if (grade) nextRef.current?.focus();
+  }, [grade]);
+
+  async function answer(index: number) {
+    if (!q || grade) return;
+    setBusy(true);
+    try {
+      const g = await trainApi.answer(q.token, index, performance.now() - startedAt.current);
+      setGrade(g);
+      refreshMeta();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function prepare() {
+    try {
+      const r = await trainApi.prepare(5, matchup);
+      setNote(
+        r.queued
+          ? `Queued ${r.queued} spots (about ${r.minutes_estimate} min of solving in the background).`
+          : "No new spots found to queue.",
+      );
+      refreshMeta();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const stat = stats.find((s) => s.kind === tab);
+
+  return (
+    <main className="train-page">
+      <div className="table-toolbar">
+        <div className="segmented" role="tablist" aria-label="Drill type">
+          {(Object.keys(TAB_LABEL) as TrainKind[]).map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>
+              {TAB_LABEL[k]}
+              {k === "flagged" && flagged.length > 0 ? ` (${flagged.length})` : ""}
+            </button>
+          ))}
+        </div>
+        {tab !== "flagged" && (
+          <button className="secondary" onClick={next} disabled={busy}>
+            New question
+          </button>
+        )}
+        {tab === "preflop" && (
+          <>
+            <label className="control">
+              Seat
+              <select value={position} onChange={(e) => setPosition(e.target.value)}>
+                <option value="">Any seat</option>
+                {POSITIONS.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            </label>
+            <label className="control">
+              Spot
+              <select value={situation} onChange={(e) => setSituation(e.target.value)}>
+                {SITUATIONS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+        {tab === "postflop" && (
+          <>
+            <label className="control">
+              Matchup
+              <select value={matchup} onChange={(e) => setMatchup(e.target.value)}>
+                <option value="">Any ({matchups.reduce((a, m) => a + m.spots, 0)} solved spots)</option>
+                {matchups.map((m) => (
+                  <option key={m.matchup} value={m.matchup}>
+                    {m.matchup} ({m.spots})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="secondary" onClick={() => void prepare()} disabled={!postflopEnabled}>
+              Prepare 5 more spots
+            </button>
+            <SolverStatusLine />
+          </>
+        )}
+      </div>
+
+      {note && tab === "postflop" && <p className="help">{note}</p>}
+      {error && <div className="error">{error}</div>}
+
+      {tab === "flagged" && !q && (
+        <section className="flagged-list">
+          {flagged.length === 0 ? (
+            <p className="help">No flagged decisions yet. Use “Flag” on any graded decision at the table.</p>
+          ) : (
+            <table className="ev-table">
+              <thead>
+                <tr>
+                  <th>Spot</th>
+                  <th>Hand</th>
+                  <th>Was</th>
+                  <th>EV lost</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {flagged.map((f) => (
+                  <tr key={f.decision_id}>
+                    <td>{f.situation}</td>
+                    <td>{f.hand?.join(" ")}</td>
+                    <td>{f.verdict?.replace("_", " ")}</td>
+                    <td>{f.ev_loss_bb === null ? "–" : `${f.ev_loss_bb.toFixed(2)} bb`}</td>
+                    <td>
+                      <button className="secondary" onClick={() => void load(() => trainApi.flaggedQuestion(f.decision_id))}>
+                        Replay
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+
+      {q && <QuestionCard q={q} grade={grade} busy={busy} onAnswer={(i) => void answer(i)} />}
+
+      {grade && (
+        <section className="grades">
+          {grade.kind === "postflop" ? <PostflopGradeCard grade={grade} /> : <GradeCard grade={grade} />}
+          <button ref={nextRef} className="primary" onClick={next}>
+            {tab === "flagged" ? "Back to flagged list" : "Next question"}
+          </button>
+        </section>
+      )}
+
+      <footer className="stats">
+        {stat ? (
+          <span>
+            {TAB_LABEL[tab]}: {stat.correct}/{stat.attempts} ({Math.round(stat.accuracy * 100)}%) best or in the mix
+            {stat.avg_ev_loss_bb !== null && `, avg EV lost ${stat.avg_ev_loss_bb.toFixed(2)} bb`}
+          </span>
+        ) : (
+          <span>No attempts yet.</span>
+        )}
+      </footer>
+    </main>
+  );
+}

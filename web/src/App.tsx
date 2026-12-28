@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { DrillsPage } from "./components/DrillsPage";
 import { TablePage } from "./components/TablePage";
+import { TrainPage } from "./components/TrainPage";
 
-type Page = "table" | "drills";
+type Page = "table" | "train" | "drills";
 
 function pageFromHash(): Page {
-  return window.location.hash === "#drills" ? "drills" : "table";
+  const h = window.location.hash;
+  return h === "#drills" ? "drills" : h === "#train" ? "train" : "table";
 }
 
 export function App() {
@@ -24,12 +26,15 @@ export function App() {
           <a className={page === "table" ? "active" : ""} href="#table">
             Table
           </a>
+          <a className={page === "train" ? "active" : ""} href="#train">
+            Train
+          </a>
           <a className={page === "drills" ? "active" : ""} href="#drills">
-            Drills
+            Math drills
           </a>
         </nav>
       </header>
-      {page === "table" ? <TablePage acceptThreshold={10} /> : <DrillsPage />}
+      {page === "table" ? <TablePage acceptThreshold={10} /> : page === "train" ? <TrainPage /> : <DrillsPage />}
       <footer className="attribution">
         Preflop ranges:{" "}
         <a href="https://github.com/a-hanamoto/leakproof-preflop-ranges" target="_blank" rel="noreferrer">
