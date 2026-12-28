@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { handsApi, hashParams, type HandView, type OpponentRange, type Seat } from "../api";
 import { OpponentRangePanel } from "./OpponentRange";
 import { DecisionCard } from "./DecisionCard";
@@ -83,18 +83,21 @@ export function TablePage({ acceptThreshold }: { acceptThreshold: number }) {
     if (line && !spotOptions.some(([v]) => v === line)) setLine("");
   }, [seat]);
 
+  const requestId = useRef(0); // only the latest request may update the table
   const run = useCallback(async (f: () => Promise<HandView>) => {
+    const id = ++requestId.current;
     setBusy(true);
     setError(null);
     try {
       const v = await f();
+      if (id !== requestId.current) return null;
       setView(v);
       return v;
     } catch (e) {
-      setError(String(e));
+      if (id === requestId.current) setError(e instanceof Error ? e.message : String(e));
       return null;
     } finally {
-      setBusy(false);
+      if (id === requestId.current) setBusy(false);
     }
   }, []);
 
