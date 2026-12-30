@@ -123,11 +123,12 @@ class SolveManager:
             try:
 
                 def on_progress(m: dict[str, Any], key: str = spot.key) -> None:
+                    # multiway solves report iterations and elapsed time (no exploitability)
                     self._set(
                         key,
                         iteration=m["iter"],
-                        exploitability_pct=m["exploitability_pct"],
-                        seconds=m["seconds"],
+                        exploitability_pct=m.get("exploitability_pct"),
+                        seconds=m.get("seconds", m.get("elapsed", 0.0)),
                     )
 
                 self.library.solve(spot, progress=on_progress, max_iters=self.max_iters)

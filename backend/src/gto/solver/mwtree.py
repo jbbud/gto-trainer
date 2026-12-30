@@ -200,6 +200,48 @@ def m_step(st: MState, action: hu.SAction) -> MState:
     )
 
 
+# The multiway menu: one size per street; a bet and one raise on the flop, bet / call / fold on
+# the turn and river (each extra option multiplies a 3-way tree: a turn raise means ~2.5x the
+# memory and time). All-in thresholds and merging come from the settings' bet menu.
+MULTIWAY_BET = {"flop": "33%", "turn": "66%", "river": "75%"}
+MULTIWAY_RAISE = "3x"
+MULTIWAY_CAP: Cap = (2, 1, 1)
+
+
+def multiway_config(
+    pot: int, stack: int, add_allin: float, force_allin: float, merging: float
+) -> hu.TreeCfg:
+    return hu.TreeCfg(
+        starting_pot=pot,
+        effective_stack=stack,
+        flop_bet=MULTIWAY_BET["flop"],
+        flop_raise=MULTIWAY_RAISE,
+        turn_bet=MULTIWAY_BET["turn"],
+        turn_raise=MULTIWAY_RAISE,
+        river_bet=MULTIWAY_BET["river"],
+        river_raise=MULTIWAY_RAISE,
+        add_allin_threshold=add_allin,
+        force_allin_threshold=force_allin,
+        merging_threshold=merging,
+    )
+
+
+def m_next_street(st: MState) -> MState | None:
+    """After a finished street (to_act None, 2+ players in): the next street, or None after
+    the river. With fewer than two players able to act it runs out (to_act stays None)."""
+    nxt = {"flop": "turn", "turn": "river"}.get(st.street)
+    if nxt is None:
+        return None
+    n = len(st.folded)
+    can_act = [q for q in st.live if st.stacks[q] > 0]
+    z = (0,) * n
+    if len(can_act) >= 2:
+        return MState(
+            nxt, can_act[0], st.stacks, z, st.total_in, st.folded, frozenset(can_act), 0, False
+        )
+    return MState(nxt, None, st.stacks, z, st.total_in, st.folded, frozenset(), 0, False)
+
+
 def build_mw(cfg: hu.TreeCfg, players: int, raise_cap: Cap = 2) -> dict[str, Any]:
     """An N-player tree in the solver's JSON format (players 0..n-1 in postflop order). Live
     players must have equal stacks (true for the trainer's preflop lines), so there are no
@@ -215,25 +257,10 @@ def build_mw(cfg: hu.TreeCfg, players: int, raise_cap: Cap = 2) -> dict[str, Any
             nodes[idx] = {"k": "f", "w": live[0], "x": x}
             return idx
         if st.to_act is None:  # street over
-            nxt = {"flop": "turn", "turn": "river"}.get(st.street)
-            if nxt is None:
+            nst = m_next_street(st)
+            if nst is None:
                 nodes[idx] = {"k": "s", "l": live, "x": x}
                 return idx
-            can_act = [q for q in live if st.stacks[q] > 0]
-            z = (0,) * players
-            nst = MState(nxt, None, st.stacks, z, st.total_in, st.folded, frozenset(), 0, False)
-            if len(can_act) >= 2:
-                nst = MState(
-                    nxt,
-                    can_act[0],
-                    st.stacks,
-                    z,
-                    st.total_in,
-                    st.folded,
-                    frozenset(can_act),
-                    0,
-                    False,
-                )
             nodes[idx] = {"k": "c", "s": STREET_INDEX[st.street], "c": [build(nst)]}
             return idx
         acts = m_actions(cfg, st, raise_cap)

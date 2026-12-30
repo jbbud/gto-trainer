@@ -101,6 +101,10 @@ def categorize(g: dict[str, Any]) -> Categorized | None:
     oop = matchup.split(" vs ")[0] if " vs " in matchup else None
     pos = g.get("position") or meta.get("position")
     where = "IP" if oop and pos != oop else "OOP"
+    if "-way)" in matchup:  # multiway: "BB, HJ, BTN (3-way)", first to act first
+        seats = matchup.split(" (")[0].split(", ")
+        where = "OOP" if pos == seats[0] else "IP" if pos == seats[-1] else "middle"
+        where = f"multiway {where}"
     facing = (meta.get("facing_bb") or 0) > 0
     role = "facing a bet" if facing else "checked to / first in"
     evs = g.get("evs_bb") or []

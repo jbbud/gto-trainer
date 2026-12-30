@@ -10,6 +10,15 @@ from __future__ import annotations
 
 from gto.engine.state import Action, ActionType, GameState, postflop_rank
 from gto.settings import BetMenu
+from gto.solver.mwtree import (
+    MULTIWAY_CAP,
+    MState,
+    m_actions,
+    m_next_street,
+    m_step,
+    mroot,
+    multiway_config,
+)
 from gto.solver.tree import Node, SAction, TreeCfg, actions, deal, root, step
 
 
@@ -37,8 +46,8 @@ def tree_config(menu: BetMenu, starting_pot: int, effective_stack: int) -> TreeC
     )
 
 
-def flop_players(state: GameState) -> tuple[int, int]:
-    """(OOP, IP) of the heads-up pot that reached the flop."""
+def flop_seats(state: GameState) -> list[int]:
+    """Players who saw the flop, in postflop order (first to act first)."""
     live = [
         i
         for i in range(len(state.folded))
@@ -47,6 +56,16 @@ def flop_players(state: GameState) -> tuple[int, int]:
             for r in state.history
         )
     ]
+    return sorted(live, key=postflop_rank)
+
+
+def is_multiway(state: GameState) -> bool:
+    return state.street != "preflop" and len(flop_seats(state)) > 2
+
+
+def flop_players(state: GameState) -> tuple[int, int]:
+    """(OOP, IP) of the heads-up pot that reached the flop."""
+    live = flop_seats(state)
     if len(live) != 2:
         raise TreeMismatchError(f"solver mode needs a heads-up flop, got {len(live)} players")
     a, b = sorted(live, key=postflop_rank)
@@ -63,6 +82,58 @@ def _postflop_contrib(state: GameState) -> list[int]:
     for (_, p), to in per.items():
         out[p] += to
     return out
+
+
+def mw_spot_tree(state: GameState) -> tuple[TreeCfg, list[int]]:
+    """(multiway tree config, seats in postflop order) for this hand's multiway flop."""
+    seats = flop_seats(state)
+    post = _postflop_contrib(state)
+    at_flop = [c - x for c, x in zip(state.committed, post, strict=True)]
+    stacks = {state.starting_stacks[p] - at_flop[p] for p in seats}
+    if len(stacks) != 1:
+        raise TreeMismatchError("multiway trees need equal stacks at the flop")
+    m = state.settings.bet_menu
+    cfg = multiway_config(
+        sum(at_flop),
+        stacks.pop(),
+        m.add_allin_threshold_pct / 100,
+        (m.allin_threshold_pct or 0) / 100,
+        m.merging_threshold_pct / 100,
+    )
+    return cfg, seats
+
+
+def mw_walk(state: GameState) -> tuple[TreeCfg, MState, list[int], list[int]]:
+    """Replay a multiway hand's postflop history through the N-player tree.
+
+    Returns (config, current tree state, action indices so far, seats in postflop order).
+    """
+    cfg, seats = mw_spot_tree(state)
+    st: MState | None = mroot(cfg, len(seats))
+    hist: list[int] = []
+    for r in state.history:
+        if r.street == "preflop":
+            continue
+        while st is not None and st.to_act is None:
+            st = m_next_street(st)
+        if st is None or st.street != r.street:
+            raise TreeMismatchError(f"tree and history disagree about the street at {r}")
+        if st.to_act is None or seats[st.to_act] != r.player:
+            raise TreeMismatchError(f"tree and history disagree about who acts at {r}")
+        acts = m_actions(cfg, st, MULTIWAY_CAP)
+        labels = [a.label for a in acts]
+        if r.action.label not in labels:
+            raise TreeMismatchError(f"{r.action} not in tree actions {labels}")
+        i = labels.index(r.action.label)
+        hist.append(i)
+        st = m_step(st, acts[i])
+    if state.to_act is not None:
+        while st is not None and st.to_act is None:
+            st = m_next_street(st)
+        if st is None or st.street != state.street:
+            raise TreeMismatchError("tree and engine disagree about the street")
+    assert st is not None
+    return cfg, st, hist, seats
 
 
 def spot_tree(state: GameState) -> tuple[TreeCfg, int, int]:
@@ -123,6 +194,11 @@ def _to_engine(state: GameState, a: SAction) -> Action:
 
 
 def solver_actions(state: GameState) -> list[Action]:
+    if is_multiway(state):
+        cfg, st, _, seats = mw_walk(state)
+        if st.to_act is None or seats[st.to_act] != state.to_act:
+            raise TreeMismatchError("tree and engine disagree about who acts")
+        return [_to_engine(state, a) for a in m_actions(cfg, st, MULTIWAY_CAP)]
     _, node, _, oop, _ = walk(state)
     role = 0 if state.to_act == oop else 1
     if node.player != role:

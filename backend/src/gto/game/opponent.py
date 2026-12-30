@@ -27,13 +27,30 @@ def opponent_range(state: GameState, oracle: PostflopOracle | None) -> dict[str,
         return {"street": "preflop", "position": pos, "chart": rng, "width": width}
     if oracle is None:
         return None
-    h = oracle.at(state)
+    h = oracle.at(state, ev=False)
     if not h.node.opp_hands:
         return None
-    opp = h.spot.ip if p == h.spot.oop else h.spot.oop
     board = [permute(c, h.spot.perm) for c in state.board]
-    theirs = composition(h.node.opp_hands, h.node.opp_weights, board)
     mine = composition(h.node.hands, h.node.weights, board)
+    if h.node.others:  # multiway: every opponent still in, in acting order after you
+        still = sorted(
+            (o for o in h.node.others if not o.folded),
+            key=lambda o: (o.seat - p) % len(state.folded),
+        )
+        opps = []
+        for o in still:
+            theirs = composition(o.hands, o.weights, board)
+            opps.append(
+                {
+                    "position": POSITIONS[o.seat],
+                    "chart_reach": range_density(o.hands, o.weights, board),
+                    "buckets": theirs,
+                    "comparison": compare_ranges(mine, theirs),
+                }
+            )
+        return {"street": state.street, **opps[0], "opponents": opps}
+    opp = h.spot.ip if p == h.spot.oop else h.spot.oop
+    theirs = composition(h.node.opp_hands, h.node.opp_weights, board)
     return {
         "street": state.street,
         "position": POSITIONS[opp],

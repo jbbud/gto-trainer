@@ -181,8 +181,10 @@ class RakeSettings(_Model):  # Stage 5
 
 
 class ScenarioKnobs(_Model):
-    heads_up_postflop: bool = True
-    """v1 constraint (DESIGN.md section 5); enforced by the scenario generator, not the engine."""
+    heads_up_postflop: bool = False
+    """True: a pot with three or more players at the flop ends there for the hero (DESIGN v1's
+    heads-up constraint; hands stored before multiway play keep True and replay unchanged).
+    False: multiway pots are played on with the multiway solver (if built)."""
     # --- Stage 5 stubs: must remain neutral until implemented -----------------------------
     action_line: str | None = None
     """Preflop spot to practise (needs a fixed hero seat and a chart): "open" (folded to you)

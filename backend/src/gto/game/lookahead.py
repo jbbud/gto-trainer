@@ -16,6 +16,7 @@ from gto.bots import bot_action
 from gto.charts import hand_class
 from gto.engine import GameState, apply_action, legal_actions, new_hand
 from gto.engine.preflop_tree import current_node
+from gto.game import plays_multiway
 from gto.game.postflop import PostflopOracle
 from gto.rng import new_seed
 from gto.settings import POSITIONS, ScenarioSettings
@@ -40,7 +41,9 @@ def predicted_spot(settings: ScenarioSettings, seed: int, oracle: PostflopOracle
                 return None
         else:
             s = apply_action(s, bot_action(s))
-    if s.is_terminal or s.folded[s.hero] or sum(not f for f in s.folded) > 2:
+    if s.is_terminal or s.folded[s.hero]:
+        return None
+    if sum(not f for f in s.folded) > 2 and not plays_multiway(s, oracle):
         return None
     return oracle.spot(s)
 

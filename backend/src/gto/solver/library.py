@@ -14,10 +14,20 @@ from pathlib import Path
 from typing import Any
 
 from gto.cards import Card
-from gto.solver.client import Progress, SolverClient
+from gto.solver.client import Progress, SolverClient, mw_solver_bin
 from gto.solver.spot import Spot, permute
 
 DEFAULT_MAX_ITERS = 1000
+
+
+@dataclass(frozen=True)
+class OppView:
+    """Another player's range at a node (multiway): canonical-suit combos and reach weights."""
+
+    seat: int
+    folded: bool
+    hands: list[tuple[Card, Card]]
+    weights: list[float]
 
 
 @dataclass(frozen=True)
@@ -38,6 +48,9 @@ class NodeView:
     """The opponent's combos at this node (canonical suits) and their reach weights."""
     opp_weights: list[float] = field(default_factory=list)
     opp_equity: list[float] = field(default_factory=list)
+    others: list[OppView] = field(default_factory=list)
+    """Multiway: every other player at the table (seat = table seat), folded or still in."""
+    has_ev: bool = True
 
     def hand_index(self, real: tuple[Card, Card], perm: tuple[int, int, int, int]) -> int | None:
         want = {permute(real[0], perm), permute(real[1], perm)}
@@ -64,6 +77,8 @@ class SolutionLibrary:
         # Two processes: a long solve must not block node queries for other hands.
         self._solve_client: SolverClient | None = None
         self._query_client: SolverClient | None = None
+        self._mw_solve_client: SolverClient | None = None
+        self._mw_query_client: SolverClient | None = None
 
     @property
     def solve_client(self) -> SolverClient:
@@ -77,8 +92,29 @@ class SolutionLibrary:
             self._query_client = SolverClient()
         return self._query_client
 
+    @property
+    def mw_solve_client(self) -> SolverClient:
+        if self._mw_solve_client is None:
+            self._mw_solve_client = SolverClient(mw_solver_bin())
+        return self._mw_solve_client
+
+    @property
+    def mw_query_client(self) -> SolverClient:
+        if self._mw_query_client is None:
+            self._mw_query_client = SolverClient(mw_solver_bin())
+        return self._mw_query_client
+
+    @staticmethod
+    def multiway_available() -> bool:
+        return mw_solver_bin().exists()
+
     def close(self) -> None:
-        for c in (self._solve_client, self._query_client):
+        for c in (
+            self._solve_client,
+            self._query_client,
+            self._mw_solve_client,
+            self._mw_query_client,
+        ):
             if c is not None:
                 c.close()
 
@@ -147,6 +183,8 @@ class SolutionLibrary:
             return existing
         path = self.path_for(spot)
         tmp = path.with_suffix(".partial")
+        if spot.multiway:
+            return self._solve_mw(spot, path, tmp, progress)
         res = self.solve_client.request(
             "solve",
             progress=progress,
@@ -177,6 +215,90 @@ class SolutionLibrary:
                 ),
             )
         return path
+
+    def _solve_mw(self, spot: Spot, path: Path, tmp: Path, progress: Progress | None) -> Path:
+        from gto.solver.mwtree import MULTIWAY_CAP, build_mw, range_weights
+        from gto.solver.spot import MW_BUCKETS, MW_ITERS, parse_range
+
+        res = self.mw_solve_client.request(
+            "solve",
+            progress=progress,
+            tree=build_mw(spot.tree, len(spot.seats), MULTIWAY_CAP),
+            board=list(spot.board),
+            ranges=[range_weights(parse_range(r)) for r in spot.ranges],
+            iters=MW_ITERS,
+            buckets=MW_BUCKETS,
+            seed=1,
+            out=str(tmp),
+            progress_every=max(1, MW_ITERS // 100),
+        )
+        tmp.replace(path)
+        with self.lock, self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO spots (key, path, solved_at, exploitability, label, "
+                "spec_json, seconds, bytes, iterations, last_used, origin_json) "
+                "VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), NULL, ?, ?, ?, ?, ?, "
+                "strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?)",
+                (
+                    spot.key,
+                    str(path),
+                    spot.label,
+                    json.dumps(spot.spec()),
+                    res["elapsed"],
+                    path.stat().st_size,
+                    MW_ITERS,
+                    spot.origin,
+                ),
+            )
+        return path
+
+    def mw_node(
+        self, spot: Spot, history: list[int], board: list[Card], ev: bool = True
+    ) -> NodeView | None:
+        """Multiway node: ``history`` lists action indices only; ``board`` is the real board
+        (its turn and river are mapped into the solved suits). River nodes are re-solved."""
+        path = self.lookup(spot)
+        if path is None:
+            raise LookupError(f"spot {spot.key} is not solved")
+        params: dict[str, Any] = {"path": str(path), "history": history, "ev": ev}
+        if len(board) > 3:
+            params["turn"] = permute(board[3], spot.perm)
+        if len(board) > 4:
+            params["river"] = permute(board[4], spot.perm)
+        r = self.mw_query_client.request("node", **params)
+        rows = r["hands"]
+        n, k = len(rows), len(r["actions"])
+        strategy = [0.0] * (n * k)
+        ev_detail = [0.0] * (n * k)
+        for h, row in enumerate(rows):
+            for a in range(k):
+                strategy[a * n + h] = row["strategy"][a]
+                e = (row.get("ev") or [None] * k)[a]
+                ev_detail[a * n + h] = e if e is not None else 0.0
+        others = [
+            OppView(
+                seat=spot.seats[o["player"]],
+                folded=o["folded"],
+                hands=[(x[0], x[1]) for x in o["hands"]],
+                weights=[x[2] for x in o["hands"]],
+            )
+            for o in r["opponents"]
+        ]
+        live = [o for o in others if not o.folded]
+        main = live[0] if live else None
+        return NodeView(
+            player=spot.seats[r["player"]],
+            actions=[{"label": a} for a in r["actions"]],
+            hands=[(row["cards"][0], row["cards"][1]) for row in rows],
+            weights=[row["reach"] for row in rows],
+            strategy=strategy,
+            ev_detail=ev_detail,
+            equity=[row["equity"] if row["equity"] is not None else 0.0 for row in rows],
+            opp_hands=main.hands if main else [],
+            opp_weights=main.weights if main else [],
+            others=others,
+            has_ev=ev,
+        )
 
     def query(self, spot: Spot, history: list[int]) -> dict[str, Any]:
         """Raw node query. ``history`` uses REAL card ids at chance steps; they are mapped."""

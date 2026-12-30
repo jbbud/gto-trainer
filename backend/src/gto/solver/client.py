@@ -22,6 +22,14 @@ def solver_bin() -> Path:
     return Path(os.environ.get("GTO_SOLVER_BIN", str(DEFAULT_BIN)))
 
 
+DEFAULT_MW_BIN = DEFAULT_BIN.with_name("gto-mw-solver")
+
+
+def mw_solver_bin() -> Path:
+    """The multiway solver (solver/src/bin/mw_solver), built alongside gto-solver."""
+    return Path(os.environ.get("GTO_MW_SOLVER_BIN", str(DEFAULT_MW_BIN)))
+
+
 class SolverError(RuntimeError):
     pass
 

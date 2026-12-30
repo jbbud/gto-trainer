@@ -136,8 +136,8 @@ def _result(state: GameState, oracle: PostflopOracle | None) -> dict[str, Any] |
             out["flop_equity"] = mine
             vs = ", ".join(f"{POSITIONS[i]} {eqs[live.index(i)] * 100:.0f}%" for i in others)
             out["text"] = (
-                f"{len(live)}-way pot: the hand stops at the flop (the postflop solver is "
-                f"heads-up only; multiway play comes later). On this flop you have "
+                f"{len(live)}-way pot: the hand stops at the flop (multiway play needs the "
+                f"multiway solver, which is not built). On this flop you have "
                 f"{mine * 100:.0f}% against the actual hands ({vs})."
             )
         elif hero in live:

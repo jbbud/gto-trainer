@@ -35,8 +35,23 @@ def is_over(state: GameState, oracle: PostflopOracle | None = None) -> bool:
         return True
     if state.street == "preflop":
         return False
-    multiway = sum(not f for f in state.folded) > 2  # the postflop solver is heads-up only
-    return multiway or not plays_postflop(state, oracle)
+    if not plays_postflop(state, oracle):
+        return True
+    from gto.engine.postflop_tree import is_multiway
+
+    assert oracle is not None
+    return is_multiway(state) and not plays_multiway(state, oracle)
+
+
+def plays_multiway(state: GameState, oracle: PostflopOracle | None) -> bool:
+    """Multiway pots are played on unless the settings keep postflop heads-up (as hands
+    stored before multiway play do) or the multiway solver is not built."""
+    return (
+        plays_postflop(state, oracle)
+        and not state.settings.scenario.heads_up_postflop
+        and oracle is not None
+        and oracle.multiway
+    )
 
 
 def _ensure_solved(state: GameState, oracle: PostflopOracle | None) -> None:

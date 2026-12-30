@@ -15,7 +15,7 @@ from gto.bots import sample_index
 from gto.cards import card_str
 from gto.charts import hand_class
 from gto.engine import Action, GameState, legal_actions, node_key
-from gto.engine.postflop_tree import walk
+from gto.engine.postflop_tree import mw_walk, walk
 from gto.evaluator import evaluate, hand_type
 from gto.game.ranges import (
     bucket_of,
@@ -63,13 +63,23 @@ class PostflopOracle:
     def spot(self, state: GameState) -> Spot:
         return spot_for(state, self.target_pct)
 
-    def at(self, state: GameState, player: int | None = None) -> HandAtNode:
-        """The solver node for the player to act, seen with ``player``'s (default: actor's) hand."""
+    @property
+    def multiway(self) -> bool:
+        """Whether multiway pots can be played (the multiway solver is built)."""
+        return self.library.multiway_available()
+
+    def at(self, state: GameState, player: int | None = None, ev: bool = True) -> HandAtNode:
+        """The solver node for the player to act, seen with ``player``'s (default: actor's) hand.
+        ``ev`` = False skips EVs where that is cheaper (multiway: bots need only strategies)."""
         spot = self.spot(state)
         if self.library.lookup(spot) is None:
             raise NeedsSolve(spot)
-        _, _, hist, _, _ = walk(state)
-        node = self.library.node(spot, hist)
+        if spot.multiway:
+            _, _, mhist, _ = mw_walk(state)
+            node = self.library.mw_node(spot, mhist, list(state.board), ev)
+        else:
+            _, _, hist, _, _ = walk(state)
+            node = self.library.node(spot, hist)
         if node is None:
             raise RuntimeError("expected a decision node")
         p = state.to_act if player is None else player
@@ -78,7 +88,7 @@ class PostflopOracle:
         return HandAtNode(spot, node, node.hand_index((hole[0], hole[1]), spot.perm))
 
     def bot_action(self, state: GameState) -> Action:
-        h = self.at(state)
+        h = self.at(state, ev=False)
         acts = legal_actions(state)
         if h.freqs is None:  # cannot happen for a bot that followed the chart
             return next((a for a in acts if a.type == "check"), acts[0])
@@ -120,6 +130,9 @@ class PostflopGrade:
     """The opponent's range here: hand class -> share of its live combos in range."""
     opp_buckets: list[dict[str, object]] = field(default_factory=list)
     """The opponent's range by hand-strength group: [{name, share}]."""
+    opponents: list[dict[str, object]] = field(default_factory=list)
+    """Multiway: every opponent still in, [{position, chart_reach, buckets}], the last bettor
+    (or else the next to act) first. opp_* repeat the first of them."""
 
 
 def action_text(a: Action) -> str:
@@ -174,7 +187,8 @@ def grade_postflop(
     to_call = state.current_bet - state.street_committed[p]
     mix = _range_mix(h.node)
     facing = to_call > 0
-    spr = min(state.stacks[i] for i in (h.spot.oop, h.spot.ip)) / pot if pot else 0.0
+    live = [i for i in range(len(state.folded)) if not state.folded[i]]
+    spr = min(state.stacks[i] for i in live) / pot if pot else 0.0
     situation = (
         f"{state.street.capitalize()}, {POSITIONS[p]} "
         f"{'facing ' + format(to_call / 100, 'g') + 'bb' if facing else 'to act'}, "
@@ -237,8 +251,14 @@ def grade_postflop(
 
     eq = h.node.equity[h.index] if h.index is not None else None
     parts = [f"You hold {made.lower()} with {cls}."]
+    multiway = h.spot.multiway and len(live) > 2
     if eq is not None:
-        parts.append(f"Your equity against the opponent's range here is {eq * 100:.0f}%.")
+        against = (
+            f"the other {len(live) - 1} players' ranges (you must beat all of them)"
+            if multiway
+            else "the opponent's range"
+        )
+        parts.append(f"Your equity against {against} here is {eq * 100:.0f}%.")
     if facing:
         need = to_call / (pot + to_call)
         have = "" if eq is None else f", and you have {eq * 100:.0f}%"
@@ -255,7 +275,33 @@ def grade_postflop(
     opp = h.spot.ip if p == h.spot.oop else h.spot.oop
     opp_chart_reach: dict[str, float] = {}
     opp_buckets: list[dict[str, object]] = []
-    if h.node.opp_hands:
+    opponents: list[dict[str, object]] = []
+    if h.node.others:
+        # multiway: every opponent still in; the one shown first is the last bettor this
+        # street, or else the next to act
+        still = [o for o in h.node.others if not o.folded]
+        bettor = next(
+            (
+                r.player
+                for r in reversed(state.history)
+                if r.street == state.street and r.action.type in ("bet", "raise")
+            ),
+            None,
+        )
+        still.sort(key=lambda o: (o.seat != bettor, (o.seat - p) % len(state.folded)))
+        for o in still:
+            opponents.append(
+                {
+                    "position": POSITIONS[o.seat],
+                    "chart_reach": range_density(o.hands, o.weights, canon_board),
+                    "buckets": composition(o.hands, o.weights, canon_board),
+                }
+            )
+        if opponents:
+            opp = next(o.seat for o in still)
+            opp_chart_reach = opponents[0]["chart_reach"]  # type: ignore[assignment]
+            opp_buckets = opponents[0]["buckets"]  # type: ignore[assignment]
+    elif h.node.opp_hands:
         opp_chart_reach = range_density(h.node.opp_hands, h.node.opp_weights, canon_board)
         opp_buckets = composition(h.node.opp_hands, h.node.opp_weights, canon_board)
     grp = next((b for b in buckets if b["name"] == hero_bucket), None)
@@ -284,6 +330,7 @@ def grade_postflop(
         "pot_bb": pot / 100,
         "facing_bb": to_call / 100,
         "board": [card_str(c) for c in board],
+        "players": len(live),
     }
     return PostflopGrade(
         street=state.street,
@@ -311,4 +358,5 @@ def grade_postflop(
         opp_position=POSITIONS[opp],
         opp_chart_reach=opp_chart_reach,
         opp_buckets=opp_buckets,
+        opponents=opponents,
     )
