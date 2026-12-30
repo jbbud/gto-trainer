@@ -128,6 +128,17 @@
 - **What it plays**: SB squeezes ~10% over an open and a BTN flat and almost never flats; BB calls 14–18% and squeezes 9–10%, and calls 31–38% when the SB overcalls too. The BB's calling looks low next to commercial solvers (~25–30%); the squeeze ranges are linear (88+, broadways, the better suited aces). 3-way flops come up in 0.5% of hands.
 - Tests: 149 backend. Driven in headless Chromium: squeeze and cold quizzes, a BB overcall to a 3-way flop, and a cold spot at the table.
 
+## In progress — multiway postflop solver (DESIGN Stage 7 "approximate multiway mode")
+- No open-source multiway postflop solver exists (only commercial ones), so it is our own: `gto-mw-solver`, a second binary in `solver/` (same JSON-lines protocol as `gto-solver`). Not used by the app yet.
+- **Method**: chance-sampled vector CFR (linear weights) for 2–4 players. Flop strategies are exact per hand, turn per (turn card, hand); river hands share strategies by strength bucket in the main solve. A full-resolution 3-way solve would need ~140 GB per flop. Showdowns are exact heads-up; with 3+ players, card overlap between opponents is ignored.
+- **River re-solve**: when a hand reaches the river, the river is solved exactly per hand from each player's reach there (~0.5 s, deterministic).
+- **Validation against postflop-solver** (same heads-up tree, `scripts/validate_mw_solver.py`):
+  - At 100k iterations: flop root 96.9% check vs 97%, flop and turn EVs within ~0.1bb per hand.
+  - River from the main solve: off by 0.4–0.55bb (not fixed by more buckets or iterations). With the re-solve: 0.17–0.19bb, and strategy differences halve.
+- **Trees**: `gto.solver.mwtree` builds N-player trees by postflop-solver's rules (identical to its tree for two players without a raise cap). The planned multiway menu is flop 33%, turn 66%, river 75%, raises 3x, with a cap of a bet and one raise on the flop and no raises on the turn and river: 1,281 decisions for a 3-way pot.
+- **First 3-way solve** (HJ open, BTN call, BB call): 20k iterations in 5.4 min, 91 MB; BB checks 99.8%, HJ c-bets 32%, BTN bets 47% after two checks.
+- **Next**: integration. Multiway legal actions from the tree in the engine; multiway spots, cache and lookahead; bots (river from the re-solve); grading; per-opponent ranges at the table. Then hands no longer stop at multiway flops. Prune near-zero range weights first: the BB's computed calling range has tiny weights on almost every hand.
+
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.
 - Estimation tolerance: percentage *points* for percent answers, % of the answer for counts and ratios, % of the pot for bb answers.
