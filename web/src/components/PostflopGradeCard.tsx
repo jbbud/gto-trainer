@@ -115,13 +115,22 @@ export function PostflopGradeCard({ grade }: { grade: PostflopGrade }) {
               <RangeBuckets grade={grade} colors={colors} />
               <RangeGrid actions={grade.actions} chart={grade.chart} highlight={grade.hand_class} reach={grade.chart_reach} />
             </div>
-            {grade.opp_buckets && grade.opp_buckets.length > 0 && (
-              <div>
-                <h3>{grade.opp_position}'s range here</h3>
-                <GroupShares groups={grade.opp_buckets} />
-                {grade.opp_chart_reach && <DensityGrid weights={grade.opp_chart_reach} />}
-              </div>
-            )}
+            {grade.opponents && grade.opponents.length > 0
+              ? grade.opponents.map((o) => (
+                  <div key={o.position}>
+                    <h3>{o.position}'s range here</h3>
+                    <GroupShares groups={o.buckets} />
+                    <DensityGrid weights={o.chart_reach} />
+                  </div>
+                ))
+              : grade.opp_buckets &&
+                grade.opp_buckets.length > 0 && (
+                  <div>
+                    <h3>{grade.opp_position}'s range here</h3>
+                    <GroupShares groups={grade.opp_buckets} />
+                    {grade.opp_chart_reach && <DensityGrid weights={grade.opp_chart_reach} />}
+                  </div>
+                )}
           </div>
         </details>
       )}

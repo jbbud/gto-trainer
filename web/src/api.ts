@@ -171,6 +171,8 @@ export interface PostflopGrade {
   opp_position?: string | null;
   opp_chart_reach?: Record<string, number>;
   opp_buckets?: { name: string; share: number }[];
+  /** Multiway: every opponent still in (the last bettor, or else the next to act, first). */
+  opponents?: { position: string; chart_reach: Record<string, number>; buckets: { name: string; share: number }[] }[];
 }
 
 export interface OpponentRange {
@@ -181,6 +183,13 @@ export interface OpponentRange {
   chart_reach?: Record<string, number>; // postflop: class -> share in range
   buckets?: { name: string; share: number }[];
   comparison?: string;
+  /** Multiway: every opponent still in, in acting order after you. */
+  opponents?: {
+    position: string;
+    chart_reach: Record<string, number>;
+    buckets: { name: string; share: number }[];
+    comparison: string;
+  }[];
 }
 
 export type Grade = PreflopGrade | PostflopGrade;
@@ -194,6 +203,8 @@ export interface SolveStatus {
   target_pct: number;
   seconds: number;
   error: string | null;
+  /** Multiway solves run a fixed number of iterations (no exploitability measure). */
+  iterations_total?: number | null;
 }
 
 export interface HandResult {

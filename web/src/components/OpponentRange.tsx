@@ -43,12 +43,22 @@ export function OpponentRangePanel({ range }: { range: OpponentRange }) {
       </section>
     );
   }
+  const opps = range.opponents ?? [
+    { position: range.position, chart_reach: range.chart_reach, buckets: range.buckets, comparison: range.comparison },
+  ];
   return (
     <section className="opp-range">
-      <h3>{range.position}'s range on this board</h3>
-      {range.buckets && <GroupShares groups={range.buckets} />}
-      {range.comparison && <p className="help">{range.comparison}</p>}
-      {range.chart_reach && <DensityGrid weights={range.chart_reach} />}
+      {opps.length > 1 && (
+        <p className="help">{opps.length + 1}-way pot: one range per opponent still in, in acting order after you.</p>
+      )}
+      {opps.map((o) => (
+        <div key={o.position}>
+          <h3>{o.position}'s range on this board</h3>
+          {o.buckets && <GroupShares groups={o.buckets} />}
+          {o.comparison && <p className="help">{o.comparison}</p>}
+          {o.chart_reach && <DensityGrid weights={o.chart_reach} />}
+        </div>
+      ))}
     </section>
   );
 }

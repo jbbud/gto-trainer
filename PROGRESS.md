@@ -128,16 +128,22 @@
 - **What it plays**: SB squeezes ~10% over an open and a BTN flat and almost never flats; BB calls 14–18% and squeezes 9–10%, and calls 31–38% when the SB overcalls too. The BB's calling looks low next to commercial solvers (~25–30%); the squeeze ranges are linear (88+, broadways, the better suited aces). 3-way flops come up in 0.5% of hands.
 - Tests: 149 backend. Driven in headless Chromium: squeeze and cold quizzes, a BB overcall to a 3-way flop, and a cold spot at the table.
 
-## In progress — multiway postflop solver (DESIGN Stage 7 "approximate multiway mode")
-- No open-source multiway postflop solver exists (only commercial ones), so it is our own: `gto-mw-solver`, a second binary in `solver/` (same JSON-lines protocol as `gto-solver`). Not used by the app yet.
-- **Method**: chance-sampled vector CFR (linear weights) for 2–4 players. Flop strategies are exact per hand, turn per (turn card, hand); river hands share strategies by strength bucket in the main solve. A full-resolution 3-way solve would need ~140 GB per flop. Showdowns are exact heads-up; with 3+ players, card overlap between opponents is ignored.
-- **River re-solve**: when a hand reaches the river, the river is solved exactly per hand from each player's reach there (~0.5 s, deterministic).
+## Done — Multiway postflop (DESIGN Stage 7 "approximate multiway mode")
+- **Solver**: no open-source multiway postflop solver exists (only commercial ones), so it is our own: `gto-mw-solver`, a second binary in `solver/` (same JSON-lines protocol as `gto-solver`).
+  - **Method**: chance-sampled vector CFR (linear weights) for 2–4 players. Flop strategies are exact per hand, turn per (turn card, hand); river hands share strategies by strength bucket in the main solve. A full-resolution 3-way solve would need ~140 GB per flop. Showdowns are exact heads-up; with 3+ players, card overlap between opponents is ignored.
+  - **River re-solve**: river decisions are solved exactly per hand from each player's reach at the river (~0.5 s, deterministic, cached).
+  - **EVs**: flop and turn EVs are recorded during the solve (second half), so queries are instant.
 - **Validation against postflop-solver** (same heads-up tree, `scripts/validate_mw_solver.py`):
-  - At 100k iterations: flop root 96.9% check vs 97%, flop and turn EVs within ~0.1bb per hand.
-  - River from the main solve: off by 0.4–0.55bb (not fixed by more buckets or iterations). With the re-solve: 0.17–0.19bb, and strategy differences halve.
-- **Trees**: `gto.solver.mwtree` builds N-player trees by postflop-solver's rules (identical to its tree for two players without a raise cap). The planned multiway menu is flop 33%, turn 66%, river 75%, raises 3x, with a cap of a bet and one raise on the flop and no raises on the turn and river: 1,281 decisions for a 3-way pot.
-- **First 3-way solve** (HJ open, BTN call, BB call): 20k iterations in 5.4 min, 91 MB; BB checks 99.8%, HJ c-bets 32%, BTN bets 47% after two checks.
-- **Next**: integration. Multiway legal actions from the tree in the engine; multiway spots, cache and lookahead; bots (river from the re-solve); grading; per-opponent ranges at the table. Then hands no longer stop at multiway flops. Prune near-zero range weights first: the BB's computed calling range has tiny weights on almost every hand.
+  - Flop root 96.9% check vs 97% (100k iterations).
+  - EVs per hand: flop within ~0.05bb, turn ~0.11bb, river (re-solved) ~0.17–0.24bb.
+  - The river from the main solve alone was 0.4–0.55bb off; more buckets or iterations did not help, so the river is re-solved.
+- **In the game**:
+  - Multiway legal actions come from `gto.solver.mwtree`'s N-player tree. Its rules are postflop-solver's (identical to its tree for two players without a raise cap). The multiway menu: flop 33%, turn 66%, river 75%, raises 3x; a bet and one raise on the flop, bet / call / fold on the turn and river (1,281 decisions for a 3-way pot).
+  - Multiway spots have their own cache keys and carry every seat's range, dropping hand classes played under 1%. They are solved on demand or by lookahead (20k iterations, ~3–5 min).
+  - Bots sample the solved strategy (river from the re-solve). Grading uses every opponent still in: SPR, equity against all of them, and per-opponent ranges in the grade card and in study mode. The solving panel shows iteration progress (multiway solves have no exploitability measure).
+- **Settings**: `scenario.heads_up_postflop` is now real and defaults to false. True keeps multiway pots ending at the flop, which is how hands stored before this replay. The default settings hash changed.
+- **Tests**: 159 backend. One end-to-end test solves a 3-way pot, plays it to the end with grading, and checks the replay is identical (river re-solves included). Driven in headless Chromium: a BB overcall to a 3-way flop, the solve, grades, and the hand played to the end.
+- **Not yet**: the multiway menu is a code constant (`gto.solver.mwtree`), not a setting. If it ever changes, it must move into settings so old multiway hands keep replaying.
 
 ## Decisions made (beyond DESIGN.md)
 - Stage 0: `node_path` excludes history; 1 bb = 100 chips; rake as basis points + chip cap; 6 players fixed; seeds as JSON strings; snapshots embed full settings; the preflop menu is provisional.

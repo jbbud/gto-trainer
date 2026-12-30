@@ -34,6 +34,8 @@ class SolveStatus:
     seconds: float = 0.0
     error: str | None = None
     queued_at: float = field(default_factory=time.time)
+    iterations_total: int | None = None
+    """Multiway solves: the fixed iteration count (they have no exploitability measure)."""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -45,6 +47,7 @@ class SolveStatus:
             "target_pct": self.target_pct,
             "seconds": self.seconds,
             "error": self.error,
+            "iterations_total": self.iterations_total,
         }
 
 
@@ -129,6 +132,7 @@ class SolveManager:
                         iteration=m["iter"],
                         exploitability_pct=m.get("exploitability_pct"),
                         seconds=m.get("seconds", m.get("elapsed", 0.0)),
+                        iterations_total=m.get("of"),
                     )
 
                 self.library.solve(spot, progress=on_progress, max_iters=self.max_iters)

@@ -16,9 +16,15 @@ export function SolvingPanel({ initial, onDone }: { initial: SolveStatus; onDone
   }, [initial.key, initial.status, onDone]);
 
   // Exploitability falls roughly geometrically; show progress on a log scale from 100% of pot.
+  // Multiway solves have no exploitability measure: they run a fixed number of iterations.
   const e = st.exploitability_pct;
+  const total = st.iterations_total ?? null;
   const frac =
-    e === null ? 0 : Math.min(1, Math.max(0, Math.log(100 / Math.max(e, 1e-6)) / Math.log(100 / st.target_pct)));
+    total !== null
+      ? Math.min(1, st.iteration / total)
+      : e === null
+        ? 0
+        : Math.min(1, Math.max(0, Math.log(100 / Math.max(e, 1e-6)) / Math.log(100 / st.target_pct)));
   return (
     <div className="solving" role="status" aria-live="polite">
       <div className="solving-head">
@@ -31,9 +37,11 @@ export function SolvingPanel({ initial, onDone }: { initial: SolveStatus; onDone
             ? "queued behind another solve…"
             : st.status === "error"
               ? `error: ${st.error}`
-              : e === null
-                ? "starting…"
-                : `iteration ${st.iteration} · ${e.toFixed(2)}% of pot (target ${st.target_pct}%) · ${Math.round(st.seconds)}s`}
+              : total !== null
+                ? `multiway solve: iteration ${st.iteration} of ${total} · ${Math.round(st.seconds)}s`
+                : e === null
+                  ? "starting…"
+                  : `iteration ${st.iteration} · ${e.toFixed(2)}% of pot (target ${st.target_pct}%) · ${Math.round(st.seconds)}s`}
         </span>
       </div>
       <p className="help">
@@ -68,7 +76,9 @@ export function SolverStatusLine() {
     <span className="solver-line" title={running?.label}>
       Solver:{" "}
       {running
-        ? `pre-solving a flop (${running.exploitability_pct?.toFixed(1) ?? "…"}% → ${running.target_pct}%)`
+        ? running.iterations_total
+          ? `pre-solving a multiway flop (${Math.round((100 * running.iteration) / running.iterations_total)}%)`
+          : `pre-solving a flop (${running.exploitability_pct?.toFixed(1) ?? "…"}% → ${running.target_pct}%)`
         : "idle"}
       {queued > 0 && `, ${queued} queued`}
     </span>
