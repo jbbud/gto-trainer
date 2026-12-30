@@ -63,11 +63,26 @@ class RealizationModel:
     """Multiplier on every effect in 3-bet+ pots (lower SPR: equity is realized more fully)."""
     initiative: float = 0.10
     """Bonus for the last preflop raiser (range advantage, betting first in position or not)."""
+    flat_bb_oop: float = 0.0
+    """Extra for the BB flatting out of position in a single-raised pot (closes the action, best
+    price, sees every flop with a wide range)."""
+    flat_bb_ip: float = 0.0
+    """Extra for the BB flatting in position (vs the SB) in a single-raised pot."""
+    flat_other: float = 0.0
+    """Extra for any other flatter in a single-raised pot (the BTN in this chart)."""
 
-    def r(self, in_position: bool, big_pot: bool, aggressor: bool = False) -> Vec:
+    def r(
+        self, in_position: bool, big_pot: bool, aggressor: bool = False, is_bb: bool = False
+    ) -> Vec:
         f = FEATURES
+        flat = 0.0
+        if not aggressor and not big_pot:
+            flat = (
+                (self.flat_bb_ip if in_position else self.flat_bb_oop) if is_bb else self.flat_other
+            )
         log_r = (
-            (self.ip if in_position else 0.0)
+            flat
+            + (self.ip if in_position else 0.0)
             + (self.initiative if aggressor else 0.0)
             + self.suited * f["suited"]
             + self.pair * f["pair"]
@@ -88,6 +103,7 @@ class Terminal:
     ip_player: int = 0
     big_pot: bool = False
     aggressor: int | None = None  # subgame player who made the last preflop raise
+    bb_player: int | None = None  # subgame player in the big blind, if any
 
 
 @dataclass
@@ -174,7 +190,10 @@ def build_tree(history: History) -> Tree:
                 r.player for r in s.history if r.street == "preflop" and r.action.type == "raise"
             ]
             agg = seats.index(raisers[-1]) if raisers and raisers[-1] in seats else None
-            return Terminal("flop", c, s.pot, ip_player=ip, big_pot=big, aggressor=agg)
+            bb = seats.index(5) if 5 in seats else None
+            return Terminal(
+                "flop", c, s.pot, ip_player=ip, big_pot=big, aggressor=agg, bb_player=bb
+            )
         assert s.to_act is not None
         node = current_node(s) if s.settings.bet_menu.preflop.chart is not None else None
         if node is None:
@@ -207,10 +226,10 @@ class Solution:
 
 def solve(tree: Tree, model: RealizationModel, iterations: int = 1500) -> Solution:
     E, W = load()
-    r_by: dict[tuple[bool, bool, bool], Vec] = {}
+    r_by: dict[tuple[bool, bool, bool, bool], Vec] = {}
 
-    def R(player: int, ip_player: int, big: bool, aggressor: int | None) -> Vec:
-        key = (player == ip_player, big, player == aggressor)
+    def R(player: int, ip_player: int, big: bool, aggressor: int | None, bb: int | None) -> Vec:
+        key = (player == ip_player, big, player == aggressor, player == bb)
         if key not in r_by:
             r_by[key] = model.r(*key)
         return r_by[key]
@@ -228,8 +247,8 @@ def solve(tree: Tree, model: RealizationModel, iterations: int = 1500) -> Soluti
         elif t.kind == "allin":
             share0 = E
         else:
-            ra = R(0, t.ip_player, t.big_pot, t.aggressor)
-            rb = R(1, t.ip_player, t.big_pot, t.aggressor)
+            ra = R(0, t.ip_player, t.big_pot, t.aggressor, t.bb_player)
+            rb = R(1, t.ip_player, t.big_pot, t.aggressor, t.bb_player)
             a = ra[:, None] * E
             b = rb[None, :] * (1 - E)
             share0 = a / np.maximum(a + b, 1e-12)
