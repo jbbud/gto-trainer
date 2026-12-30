@@ -11,6 +11,7 @@ const SITUATIONS: [string, string][] = [
   ["", "Any situation"],
   ["rfi", "Folded to you (open)"],
   ["vs_open", "Facing an open"],
+  ["squeeze", "Facing an open and a call (squeeze)"],
   ["vs_3bet", "Facing a 3-bet"],
   ["vs_4bet", "Facing a 4-bet or shove"],
 ];

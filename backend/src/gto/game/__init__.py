@@ -33,7 +33,10 @@ def is_over(state: GameState, oracle: PostflopOracle | None = None) -> bool:
     play, the flop was reached."""
     if state.is_terminal or state.folded[state.hero]:
         return True
-    return state.street != "preflop" and not plays_postflop(state, oracle)
+    if state.street == "preflop":
+        return False
+    multiway = sum(not f for f in state.folded) > 2  # the postflop solver is heads-up only
+    return multiway or not plays_postflop(state, oracle)
 
 
 def _ensure_solved(state: GameState, oracle: PostflopOracle | None) -> None:

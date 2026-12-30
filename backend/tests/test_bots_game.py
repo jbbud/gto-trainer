@@ -47,7 +47,7 @@ def test_bot_frequencies_converge_to_chart() -> None:
 
 @settings(max_examples=60, deadline=None)
 @given(st.integers(0, SEED_MAX), st.data())
-def test_hands_stop_at_flop_heads_up_and_rebuild(seed: int, data: st.DataObject) -> None:
+def test_hands_stop_at_flop_and_rebuild(seed: int, data: st.DataObject) -> None:
     s = start(S, seed)
     assert s == start(S, seed)  # bots are deterministic
     chosen: list[Action] = []
@@ -61,7 +61,7 @@ def test_hands_stop_at_flop_heads_up_and_rebuild(seed: int, data: st.DataObject)
         chosen.append(a)
         s = hero_act(s, a)
     if not s.is_terminal and not s.folded[s.hero]:
-        assert s.street == "flop" and sum(not f for f in s.folded) == 2
+        assert s.street == "flop" and 2 <= sum(not f for f in s.folded) <= 4
     assert rebuild(S, seed, chosen) == s
 
 
@@ -89,8 +89,9 @@ def test_grade_clear_open_and_clear_fold() -> None:
 
 def test_grade_forced_fold() -> None:
     s = new_hand(S, 3)
-    for label in ["raise 2bb", "fold", "fold", "call"]:
+    for label in ["raise 2bb", "fold", "fold"]:
         s = apply_action(s, next(a for a in legal_actions(s) if a.label == label))
+    s = apply_action(s, next(a for a in legal_actions(s) if a.type == "raise"))
     g = grade_preflop(s, legal_actions(s)[0])
     assert g.verdict == "forced" and g.freqs is None
 
@@ -102,3 +103,13 @@ def test_bot_action_is_legal_everywhere_in_a_hand() -> None:
             a = bot_action(s)
             assert a in legal_actions(s)
             s = apply_action(s, a)
+
+
+def test_multiway_pot_stops_at_the_flop() -> None:
+    from dataclasses import replace
+
+    s = new_hand(S, 3)
+    for label in ["raise 2bb", "fold", "fold", "call", "fold", "call"]:  # BB overcalls
+        s = apply_action(s, next(a for a in legal_actions(s) if a.label == label))
+    assert s.street == "flop" and sum(not f for f in s.folded) == 3
+    assert is_over(replace(s, hero=5))  # no multiway postflop solver yet

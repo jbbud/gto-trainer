@@ -37,6 +37,8 @@ class ChartSetInfo:
     game: ChartGame
     attribution: str
     license_url: str
+    overlay: str | None = None
+    """File in gto/charts/data with computed nodes added on top (spots the base chart omits)."""
 
 
 CHART_SETS: dict[str, ChartSetInfo] = {
@@ -51,7 +53,16 @@ CHART_SETS: dict[str, ChartSetInfo] = {
         license_url="https://creativecommons.org/licenses/by/4.0/",
     ),
 }
-DEFAULT_CHART = "leakproof-6max-100bb-norake-1.0.0"
+CHART_SETS["leakproof-6max-100bb-norake-1.0.0+computed-1"] = ChartSetInfo(
+    id="leakproof-6max-100bb-norake-1.0.0+computed-1",
+    folder="leakproof-6max-100bb-norake-1.0.0",
+    game=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].game,
+    attribution=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].attribution
+    + "; squeeze spots and omitted replies computed by this trainer (approximate)",
+    license_url=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].license_url,
+    overlay="overlay-computed-1.json",
+)
+DEFAULT_CHART = "leakproof-6max-100bb-norake-1.0.0+computed-1"
 
 
 @dataclass(frozen=True)
@@ -67,6 +78,12 @@ class ChartNode:
     strategy: dict[str, tuple[float, ...]]
     """Hand class -> frequency per action (sums to 1). Only classes that can reach here."""
     reach: dict[str, float]
+    source: str = "leakproof"
+    """'leakproof', or 'computed: ...' for overlay nodes from the trainer's preflop solver."""
+
+    @property
+    def computed(self) -> bool:
+        return self.source.startswith("computed")
 
     def freqs(self, hand_class: str) -> tuple[float, ...] | None:
         return self.strategy.get(hand_class)
@@ -86,11 +103,13 @@ def load_chart_set(chart_id: str) -> ChartSet:
     if chart_id not in CHART_SETS:
         raise ValueError(f"unknown chart set {chart_id!r}; known: {sorted(CHART_SETS)}")
     info = CHART_SETS[chart_id]
-    raw = json.loads(
-        resources.files("gto.charts.data").joinpath(info.folder, "nodes.json").read_text("utf-8")
-    )
+    data = resources.files("gto.charts.data")
+    raw = json.loads(data.joinpath(info.folder, "nodes.json").read_text("utf-8"))
+    base_count = len(raw)
+    if info.overlay is not None:
+        raw = raw + json.loads(data.joinpath(info.overlay).read_text("utf-8"))["nodes"]
     nodes: dict[History, ChartNode] = {}
-    for n in raw:
+    for k, n in enumerate(raw):
         hist = tuple(int(i) for i in n["history"])
         actions = tuple(str(a) for a in n["actions"])
         strat: dict[str, tuple[float, ...]] = {}
@@ -114,6 +133,7 @@ def load_chart_set(chart_id: str) -> ChartSet:
             actions=actions,
             strategy=strat,
             reach=reach,
+            source=n.get("source", "leakproof") if k >= base_count else "leakproof",
         )
     return ChartSet(info, nodes)
 

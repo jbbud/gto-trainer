@@ -25,7 +25,7 @@ from gto.charts import CHART_SETS
 from gto.db import get_settings, put_settings
 from gto.engine import Action, GameState, legal_actions, state_to_json
 from gto.engine.serialize import action_from_json, action_to_json
-from gto.evaluator import equity_vs_hand, equity_vs_hand_sampled, hand_type
+from gto.evaluator import equity_multiway, equity_vs_hand, equity_vs_hand_sampled, hand_type
 from gto.game import hero_act, is_over, rebuild, start
 from gto.game.lookahead import DealQueue, find_seed
 from gto.game.opponent import opponent_range
@@ -129,7 +129,18 @@ def _result(state: GameState, oracle: PostflopOracle | None) -> dict[str, Any] |
             )
     else:
         out["kind"] = "flop"
-        if hero in live:
+        if hero in live and len(live) > 2:
+            others = [i for i in live if i != hero]
+            eqs = equity_multiway([state.hole[i] for i in live], state.board)
+            mine = eqs[live.index(hero)]
+            out["flop_equity"] = mine
+            vs = ", ".join(f"{POSITIONS[i]} {eqs[live.index(i)] * 100:.0f}%" for i in others)
+            out["text"] = (
+                f"{len(live)}-way pot: the hand stops at the flop (the postflop solver is "
+                f"heads-up only; multiway play comes later). On this flop you have "
+                f"{mine * 100:.0f}% against the actual hands ({vs})."
+            )
+        elif hero in live:
             villain = live[0] if live[1] == hero else live[1]
             eq = equity_vs_hand(state.hole[hero], state.hole[villain], state.board)
             out["flop_equity"] = eq
@@ -139,9 +150,8 @@ def _result(state: GameState, oracle: PostflopOracle | None) -> dict[str, Any] |
                 f"have {eq * 100:.0f}% against the {POSITIONS[villain]}'s actual hand."
             )
         else:
-            out["text"] = (
-                f"You folded; the {POSITIONS[live[0]]} and {POSITIONS[live[1]]} see the flop."
-            )
+            names = " and ".join(POSITIONS[i] for i in live)
+            out["text"] = f"You folded; the {names} see the flop."
     return out
 
 

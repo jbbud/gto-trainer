@@ -40,7 +40,7 @@ def predicted_spot(settings: ScenarioSettings, seed: int, oracle: PostflopOracle
                 return None
         else:
             s = apply_action(s, bot_action(s))
-    if s.is_terminal or s.folded[s.hero]:
+    if s.is_terminal or s.folded[s.hero] or sum(not f for f in s.folded) > 2:
         return None
     return oracle.spot(s)
 

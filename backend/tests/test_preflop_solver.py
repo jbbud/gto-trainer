@@ -46,3 +46,13 @@ def test_calibrated_solves_match_leakproof() -> None:
     root = compare(t, solve(t, m, 800))[0]
     assert root.class_agreement > 0.7
     assert max(abs(a - b) for a, b in zip(root.ours, root.chart, strict=True)) < 0.12
+
+
+def test_overlay_nodes_are_complete() -> None:
+    from gto.charts import DEFAULT_CHART, load_chart_set
+
+    nodes = [n for n in load_chart_set(DEFAULT_CHART).nodes.values() if n.computed]
+    assert nodes
+    for n in nodes:
+        assert n.strategy, f"no classes at {n.line}"  # every line keeps a strategy to grade by
+        assert n.actions[0] == "fold" and len(n.actions) > 1

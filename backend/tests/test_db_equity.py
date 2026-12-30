@@ -47,3 +47,15 @@ def test_preflop_table_entry_is_exact() -> None:
         parse_cards(row["hero"]), parse_cards(row["villain"]), (), allow_slow=True
     )
     assert abs(exact - row["equity"]) < 1e-6
+
+
+def test_equity_multiway_exact() -> None:
+    from gto.evaluator import equity_multiway
+
+    aa, kk, qq = parse_cards(["As", "Ad"]), parse_cards(["Ks", "Kd"]), parse_cards(["Qs", "Qd"])
+    eq = equity_multiway([aa, kk, qq], parse_cards(["2c", "7h", "9c"]))
+    assert abs(sum(eq) - 1) < 1e-12 and eq[0] > eq[1] > eq[2] > 0
+    # river: decided; a three-way chop splits evenly
+    assert equity_multiway([aa, kk, qq], parse_cards(["2c", "7h", "9c", "3h", "4d"])) == [1, 0, 0]
+    board = parse_cards(["Ah", "Kh", "Qh", "Jh", "Th"])
+    assert equity_multiway([aa, kk, qq], board) == [1 / 3] * 3

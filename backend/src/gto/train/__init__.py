@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from gto.bots import sample_index
 from gto.cards import Card, card_str, make_card, parse_card, rank_of, suit_of
-from gto.charts import ALL_CLASSES, class_combo_count, load_chart_set
+from gto.charts import ALL_CLASSES, ChartNode, class_combo_count, load_chart_set
 from gto.engine import Action, GameState, apply_action, legal_actions, new_hand, state_from_json
 from gto.engine.serialize import action_from_json
 from gto.game.postflop import PostflopOracle, action_text, grade_postflop
@@ -34,7 +34,13 @@ from gto.solver.spot import spot_for
 
 Kind = Literal["preflop", "postflop", "flagged", "review"]
 QUIZ_VERSION = 1
-SITUATIONS = {"rfi": (0, 0), "vs_open": (1, 1), "vs_3bet": (2, 2), "vs_4bet": (3, 99)}
+SITUATIONS = {
+    "rfi": (0, 0),
+    "vs_open": (1, 1),
+    "squeeze": (1, 1),  # facing an open and a call: the computed squeeze spots
+    "vs_3bet": (2, 2),
+    "vs_4bet": (3, 99),
+}
 
 
 class TrainError(ValueError):
@@ -89,6 +95,15 @@ def _combo_of(cls: str, rng: HashRng, dead: set[Card]) -> tuple[Card, Card]:
 # --- preflop quiz --------------------------------------------------------------------------
 
 
+QUIZ_MIN_RANGE = 0.02
+"""Computed (overlay) nodes are quizzed only where the actor's range there is at least this share
+of all hands: the overlay covers every line after a squeeze, most of them vanishingly rare."""
+
+
+def _range_share(n: ChartNode) -> float:
+    return sum(class_combo_count(c) * r for c, r in n.reach.items()) / 1326
+
+
 def _replay_chart(settings: ScenarioSettings, history: list[int]) -> GameState:
     s = new_hand(settings, 0)
     for i in history:
@@ -108,7 +123,10 @@ def preflop_question(
         for n in load_chart_set(cid).nodes.values()
         if (position is None or n.actor == position)
         and (situation is None or SITUATIONS[situation][0] <= n.raises <= SITUATIONS[situation][1])
+        and (situation != "squeeze" or "call" in n.line)
+        and (situation != "vs_open" or "call" not in n.line)
         and len(n.actions) > 1
+        and (not n.computed or _range_share(n) >= QUIZ_MIN_RANGE)
     ]
     if not nodes:
         raise TrainError("no chart decisions match that filter")

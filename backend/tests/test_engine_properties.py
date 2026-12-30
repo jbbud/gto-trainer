@@ -77,6 +77,12 @@ def check_invariants(s: GameState) -> None:
 
     p = s.to_act
     assert p is not None and not s.folded[p] and s.stacks[p] > 0
+    if (
+        s.settings.bet_menu.postflop == "solver"
+        and s.street != "preflop"
+        and sum(not f for f in s.folded) > 2
+    ):
+        return  # multiway flop: no solver tree to take actions from (the game stops here)
     acts = legal_actions(s)
     assert acts, "a player to act must have a legal action"
     kinds = [a.type for a in acts]
@@ -151,17 +157,19 @@ def test_json_roundtrip_at_every_decision_point(
 @settings(max_examples=200, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(seed=st.integers(0, SEED_MAX), data=st.data())
 def test_chart_mode_random_hands_keep_invariants(seed: int, data: st.DataObject) -> None:
-    """Default settings (Leakproof chart preflop, generic menu postflop), played to the end."""
+    """Default settings (chart preflop, solver tree postflop), played to the end, or to the flop
+    of a multiway pot (no multiway postflop solver yet, so the game stops there)."""
     s = new_hand(ScenarioSettings(), seed)
     check_invariants(s)
     for _ in range(MAX_STEPS):
         if s.is_terminal:
             break
+        if s.street != "preflop" and sum(not f for f in s.folded) > 2:
+            assert s.street == "flop" and sum(not f for f in s.folded) <= 4
+            break
         acts = legal_actions(s)
         s = apply_action(s, acts[data.draw(st.integers(0, len(acts) - 1))])
         check_invariants(s)
-        if s.street != "preflop":
-            assert sum(not f for f in s.folded) <= 2
-    assert s.is_terminal
+    assert s.is_terminal or (s.street == "flop" and sum(not f for f in s.folded) > 2)
     wire = json.loads(json.dumps(state_to_json(s)))
     assert state_from_json(wire) == s

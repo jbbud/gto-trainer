@@ -117,6 +117,14 @@ FORCED_NOTICE = (
     "postflop solver (Stage 3) can grade it. Not graded."
 )
 
+SQUEEZE_TAKEAWAY = (
+    "Facing an open and a call, the caller's range is capped (it would have 3-bet its best "
+    "hands) and there is extra dead money, so squeezing pays well, but you need a big size "
+    "because two players can continue. Squeeze a strong, mostly linear range (big pairs, "
+    "broadways, the better suited aces) and fold most of the rest. The SB almost never flats: it "
+    "would play a multiway pot out of position with the BB still to act. The BB closes the "
+    "action and gets the best price, so it can call wider."
+)
 TAKEAWAY = {
     0: (
         "Opening ranges widen as fewer players are left behind you: you are less likely to run "
@@ -260,7 +268,14 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
     split = ", ".join(
         f"{n.lower()} {_pct(m)}" for n, m in zip(names, mix, strict=True) if m > 0.005
     )
-    parts.append(f"Of all the hands that reach this spot, the chart's range goes: {split}.")
+    if node.computed:
+        parts.append(
+            "This spot is not in Leakproof's chart (it only covers heads-up lines); the strategy "
+            "is computed by the trainer's preflop solver, calibrated against Leakproof. Treat it "
+            "as approximate."
+        )
+    whose = "computed strategy's" if node.computed else "chart's"
+    parts.append(f"Of all the hands that reach this spot, the {whose} range goes: {split}.")
 
     return PreflopGrade(
         position=pos,
@@ -274,7 +289,9 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         verdict_text=vtext,
         range_mix=mix,
         notice=" ".join(parts),
-        takeaway=TAKEAWAY[min(node.raises, 3)],
+        takeaway=SQUEEZE_TAKEAWAY
+        if node.raises == 1 and " call" in node.line
+        else TAKEAWAY[min(node.raises, 3)],
         chart={c: list(f) for c, f in node.strategy.items()},
         chart_line=node.line,
         opp_position=opp_pos,

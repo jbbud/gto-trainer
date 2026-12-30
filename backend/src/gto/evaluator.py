@@ -90,3 +90,26 @@ def equity_vs_hand_sampled(
         x, y = ev(h + full), ev(v + full)
         score += 2 if x > y else (1 if x == y else 0)
     return score / (2 * n)
+
+
+def equity_multiway(hands: Sequence[Sequence[Card]], board: Sequence[Card]) -> list[float]:
+    """Exact all-in equity of each hand (ties split) by enumerating the remaining board."""
+    from itertools import combinations
+
+    dead = [c for h in hands for c in h] + list(board)
+    if len(set(dead)) != len(dead) or len(board) not in (3, 4, 5):
+        raise ValueError("need distinct cards and a flop, turn or river")
+    hs = [[_E7[c] for c in h] for h in hands]
+    b = [_E7[c] for c in board]
+    rest = [_E7[c] for c in range(52) if c not in set(dead)]
+    score = [0.0] * len(hands)
+    n = 0
+    for run in combinations(rest, 5 - len(board)):
+        full = b + list(run)
+        vals = [eval7.evaluate(h + full) for h in hs]
+        best = max(vals)
+        winners = [i for i, v in enumerate(vals) if v == best]
+        for i in winners:
+            score[i] += 1 / len(winners)
+        n += 1
+    return [x / n for x in score]

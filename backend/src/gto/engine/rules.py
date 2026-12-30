@@ -216,11 +216,13 @@ def node_key(state: GameState) -> NodeKey:
 # --- transitions ---------------------------------------------------------------------------
 
 
-def apply_action(state: GameState, action: Action) -> GameState:
+def apply_action(state: GameState, action: Action, *, validate: bool = True) -> GameState:
+    """Apply ``action`` for the player to act. ``validate=False`` skips the menu check (used
+    only by the preflop subgame solver to explore sizes that are not in the chart yet)."""
     p = state.to_act
     if p is None:
         raise IllegalActionError("hand is over")
-    if action not in legal_actions(state):
+    if validate and action not in legal_actions(state):
         raise IllegalActionError(f"{action} is not legal for {POSITIONS[p]}")
 
     stacks, committed, sc = state.stacks, state.committed, state.street_committed

@@ -113,6 +113,7 @@ class Decision:
     labels: list[str]
     children: list[Decision | Terminal]
     chart: ChartNode | None = None
+    state: GameState | None = None
 
 
 @dataclass
@@ -123,8 +124,26 @@ class Tree:
     decisions: list[Decision] = field(default_factory=list)
 
 
+BASE_CHART = "leakproof-6max-100bb-norake-1.0.0"
+"""The solver works from Leakproof's own nodes: the computed overlay is its output, never its
+input (and the overlay's nodes must not stand in for the chart it is compared against)."""
+
+
+def _with_chart(settings: ScenarioSettings, chart: str | None) -> ScenarioSettings:
+    obj = settings.to_json_obj()
+    return ScenarioSettings.model_validate(
+        obj
+        | {"bet_menu": obj["bet_menu"] | {"preflop": obj["bet_menu"]["preflop"] | {"chart": chart}}}
+    )
+
+
+def base_settings() -> ScenarioSettings:
+    """Default table, base Leakproof chart (no overlay)."""
+    return _with_chart(ScenarioSettings(), BASE_CHART)
+
+
 def _state_at(history: History) -> GameState:
-    s = new_hand(ScenarioSettings(), 0)
+    s = new_hand(base_settings(), 0)
     for i in history:
         s = apply_action(s, legal_actions(s)[i])
     return s
@@ -141,13 +160,7 @@ def _range_vec(state: GameState, seat: int) -> Vec:
 
 def _generic(settings: ScenarioSettings) -> ScenarioSettings:
     """Same table without a chart: the engine's own size rules, used past the chart's edge."""
-    return ScenarioSettings.model_validate(
-        settings.to_json_obj()
-        | {
-            "bet_menu": settings.to_json_obj()["bet_menu"]
-            | {"preflop": settings.to_json_obj()["bet_menu"]["preflop"] | {"chart": None}}
-        }
-    )
+    return _with_chart(settings, None)
 
 
 def _off_chart_actions(s: GameState) -> list[Action]:
@@ -207,6 +220,7 @@ def build_tree(history: History) -> Tree:
             labels=[a.label or a.type for a in acts],
             children=[],
             chart=node,
+            state=s,
         )
         decisions.append(d)
         d.children = [walk(apply_action(s, a), (*path, k)) for k, a in enumerate(acts)]
@@ -358,5 +372,5 @@ def compare(tree: Tree, sol: Solution) -> list[NodeComparison]:
 
 def calibration_spots() -> list[History]:
     """Every chart node where a player faces a single open (the heads-up subgames we can check)."""
-    cs = load_chart_set(ScenarioSettings().bet_menu.preflop.chart or "")
+    cs = load_chart_set(BASE_CHART)
     return sorted(h for h, n in cs.nodes.items() if n.raises == 1)
