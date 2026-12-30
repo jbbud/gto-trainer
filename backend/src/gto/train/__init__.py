@@ -16,6 +16,7 @@ the answer; the answer itself is never sent to the client before it is given.
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import sqlite3
 from dataclasses import asdict, replace
@@ -96,18 +97,36 @@ def _combo_of(cls: str, rng: HashRng, dead: set[Card]) -> tuple[Card, Card]:
 # --- preflop quiz --------------------------------------------------------------------------
 
 
-QUIZ_MIN_RANGE = 0.02
-"""Computed (overlay) nodes are quizzed only where the actor's range there is at least this share
-of all hands: the overlay covers every line after a squeeze, most of them vanishingly rare."""
+@functools.lru_cache(maxsize=4)
+def _quiz_weights(cid: str) -> dict[tuple[int, ...], float]:
+    """Selection weight per chart node. The chart's own nodes weigh 1 each (uniform, as the quiz
+    always was). Computed overlay nodes weigh by how often they actually come up, on the same
+    scale: reach frequency / the mean frequency of the chart's own nodes. So their share of
+    questions matches their share of real decisions instead of their (large) node count."""
+    cs = load_chart_set(cid)
+    freq: dict[tuple[int, ...], float] = {}
+    for h in cs.nodes:
+        reach: dict[str, dict[str, float]] = {}  # seat -> class -> reach along the line
+        for k in range(len(h)):
+            n = cs.node(h[:k])
+            if n is None:
+                continue
+            r = reach.setdefault(n.actor, {c: 1.0 for c in ALL_CLASSES})
+            for c in ALL_CLASSES:
+                f = n.strategy.get(c)
+                r[c] *= f[h[k]] if f is not None else 0.0
+        p = 1.0
+        for r in reach.values():
+            p *= sum(class_combo_count(c) * x for c, x in r.items()) / 1326
+        freq[h] = p
+    base = [freq[h] for h, n in cs.nodes.items() if not n.computed]
+    mean = sum(base) / len(base)
+    return {h: 1.0 if not n.computed else freq[h] / mean for h, n in cs.nodes.items()}
 
 
 def _acted(n: ChartNode) -> bool:
     """Whether the actor already put money in voluntarily on this line."""
     return any(part.startswith(f"{n.actor} ") for part in n.line.split(", "))
-
-
-def _range_share(n: ChartNode) -> float:
-    return sum(class_combo_count(c) * r for c, r in n.reach.items()) / 1326
 
 
 def _replay_chart(settings: ScenarioSettings, history: list[int]) -> GameState:
@@ -134,12 +153,14 @@ def preflop_question(
         and (situation != "vs_3bet" or _acted(n))
         and (situation != "cold_3bet" or not _acted(n))
         and len(n.actions) > 1
-        and (not n.computed or _range_share(n) >= QUIZ_MIN_RANGE)
+        and n.reach
     ]
     if not nodes:
         raise TrainError("no chart decisions match that filter")
     rng = rng_for(seed, "train-preflop", QUIZ_VERSION)
-    node = nodes[rng.randbelow(len(nodes))]
+    qw = _quiz_weights(cid)
+    total_w = sum(qw[n.history] for n in nodes)
+    node = nodes[sample_index([qw[n.history] / total_w for n in nodes], rng.random())]
     classes = [c for c in ALL_CLASSES if c in node.strategy]
     weights = []
     for c in classes:

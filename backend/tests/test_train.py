@@ -87,3 +87,15 @@ def test_postflop_spot_drills(tmp_path: Path) -> None:
             assert g["kind"] == "postflop" and g["freqs"] is not None  # hand is in range
             assert g["ev_loss_bb"] >= 0 and g["evs_bb"][g["best_index"]] == max(g["evs_bb"])
         assert "flop" in seen
+
+
+def test_quiz_mix_of_computed_spots_matches_real_play() -> None:
+    from gto.charts import DEFAULT_CHART, load_chart_set
+    from gto.train import _quiz_weights
+
+    w = _quiz_weights(DEFAULT_CHART)
+    nodes = [n for n in load_chart_set(DEFAULT_CHART).nodes.values() if len(n.actions) > 1]
+    share = sum(w[n.history] for n in nodes if n.computed) / sum(w[n.history] for n in nodes)
+    # computed spots are ~7% of real preflop decisions (bot simulation), not 93% of the nodes
+    assert 0.04 < share < 0.12
+    assert all(w[n.history] == 1.0 for n in nodes if not n.computed)
