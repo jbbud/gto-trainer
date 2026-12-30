@@ -80,6 +80,7 @@ def main() -> None:
     ap.add_argument("--no-floor", action="store_true", help="linear CFR instead of CFR+")
     ap.add_argument("--samples", type=int, default=300, help="runouts averaged for flop/turn EVs")
     ap.add_argument("--rivers", type=int, default=0, help="also average river nodes over N runouts")
+    ap.add_argument("--resolve", type=int, default=0, help="river nodes from an exact re-solve")
     args = ap.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
 
@@ -161,7 +162,15 @@ def main() -> None:
                         t_, r_ = rng.sample(deck, 2)
                         pf_hist = [0, 0, t_, 0, 0, r_] + hist[4:]
                         q_pf = pf.request("query", path=str(pf_path), history=pf_hist)
-                        q_mw = mw.request("ev", path=str(mw_path), history=hist, turn=t_, river=r_)
+                        cmd = "resolve" if args.resolve else "ev"
+                        q_mw = mw.request(
+                            cmd,
+                            path=str(mw_path),
+                            history=hist,
+                            turn=t_,
+                            river=r_,
+                            iters=args.resolve,
+                        )
                         c = compare(q_pf, q_mw, bb)
                         diffs.append(c["mean_abs_diff"])
                         if c["ev_diff_bb"] is not None:

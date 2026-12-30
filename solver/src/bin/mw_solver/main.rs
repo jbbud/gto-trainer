@@ -6,6 +6,8 @@
 //!           streams {"event":"progress"} lines, then {elapsed, bytes}
 //! - `query` {path, history, turn, river}                 -> average strategy per hand at the node
 //! - `ev`    {path, history, turn, river, samples}        -> EV per hand and action at the node
+//! - `resolve` {path, history, turn, river, iters}         -> like `ev` for a river node, from
+//!           an exact re-solve of the river (reach at the river from the blueprint)
 //!
 //! `history` lists action indices at decision nodes from the root (chance nodes are passed
 //! through; their cards are `turn` / `river`). Cards are 0..51 = rank * 4 + suit. `ranges` are
@@ -212,7 +214,7 @@ fn query(req: &Value, ev_too: bool) -> Result<Value, String> {
                 }
             }
             for (k, &ch) in children.iter().enumerate() {
-                let v = solver::ev(&spot, &stores, ro, ch, p, &reach);
+                let v = solver::ev(&spot, &stores, 0, ro, ch, p, &reach);
                 for &i in &ro.order[p] {
                     num[i * a + k] += v[i] as f64;
                 }
@@ -249,6 +251,87 @@ fn query(req: &Value, ev_too: bool) -> Result<Value, String> {
               "runouts": ros.len(), "hands": hands}))
 }
 
+/// Exact river re-solve for a river decision reached by `history` (see solver::resolve).
+fn resolve(req: &Value) -> Result<Value, String> {
+    let path = req["path"].as_str().ok_or("missing path")?;
+    let (spot, stores) = load(path)?;
+    let history: Vec<usize> =
+        serde_json::from_value(req["history"].clone()).map_err(|e| e.to_string())?;
+    let (Some(turn), Some(river)) = (cards_opt(req, "turn"), cards_opt(req, "river")) else {
+        return Err("resolve needs turn and river".into());
+    };
+    let iters = req["iters"].as_u64().unwrap_or(300);
+    let ro = Runout::new(&spot, turn, river);
+    // blueprint up to the first river decision
+    let mut reach = solver::reach0(&spot, &ro);
+    let mut idx = 0;
+    let mut used = 0;
+    loop {
+        match &spot.tree.nodes[idx] {
+            Node::Chance { child } => idx = *child,
+            Node::Decision { street: 2, .. } => break,
+            Node::Decision { player, children, .. } => {
+                let k = *history.get(used).ok_or("history ends before the river")?;
+                let st = stores[idx].as_ref().unwrap();
+                let sigma = solver::strategy(st, &spot, &ro, true);
+                for i in 0..spot.n(*player) {
+                    reach[*player][i] *= sigma[i * st.acts + k];
+                }
+                idx = *children.get(k).ok_or("action out of range")?;
+                used += 1;
+            }
+            _ => return Err("history ends at a terminal".into()),
+        }
+    }
+    let root = idx;
+    let sub = solver::resolve(&spot, root, &reach, &ro, iters);
+    // the rest of the history inside the re-solved river
+    for &k in &history[used..] {
+        let Node::Decision { player, children, .. } = &spot.tree.nodes[idx] else {
+            return Err("history ends at a terminal".into());
+        };
+        let st = sub[idx - root].as_ref().unwrap();
+        let sigma = solver::strategy(st, &spot, &ro, true);
+        for i in 0..spot.n(*player) {
+            reach[*player][i] *= sigma[i * st.acts + k];
+        }
+        idx = *children.get(k).ok_or("action out of range")?;
+    }
+    let Node::Decision { player, labels, children, .. } = &spot.tree.nodes[idx] else {
+        return Err("history ends at a terminal".into());
+    };
+    let p = *player;
+    let n = spot.n(p);
+    let st = sub[idx - root].as_ref().unwrap();
+    let a = st.acts;
+    let sigma = solver::strategy(st, &spot, &ro, true);
+    let mut mass = vec![1f32; n];
+    let mut m = vec![0f32; n];
+    for q in 0..spot.players() {
+        if q != p {
+            solver::Sweep::masses(&spot, &ro, p, q, &reach[q], &mut m);
+            for &i in &ro.order[p] {
+                mass[i] *= m[i];
+            }
+        }
+    }
+    let vals: Vec<Vec<f32>> = children
+        .iter()
+        .map(|&ch| solver::ev(&spot, &sub, root, &ro, ch, p, &reach))
+        .collect();
+    let mut hands = Vec::new();
+    for &i in &ro.order[p] {
+        let (c1, c2) = spot.cards(p, i);
+        let evs: Vec<Value> = (0..a)
+            .map(|k| if mass[i] > 1e-12 { json!(vals[k][i] / mass[i]) } else { Value::Null })
+            .collect();
+        hands.push(json!({"cards": [c1, c2], "reach": reach[p][i],
+                          "strategy": &sigma[i * a..i * a + a], "ev": evs}));
+    }
+    Ok(json!({"node": idx, "street": 2, "player": p, "actions": labels, "hands": hands,
+              "resolved_from": root, "iters": iters}))
+}
+
 fn handle(req: &Value, out: &mut impl FnMut(Value)) -> Result<Value, String> {
     match req["cmd"].as_str().unwrap_or("") {
         "eval" => {
@@ -259,6 +342,7 @@ fn handle(req: &Value, out: &mut impl FnMut(Value)) -> Result<Value, String> {
         "solve" => solve(req, out),
         "query" => query(req, false),
         "ev" => query(req, true),
+        "resolve" => resolve(req),
         c => Err(format!("unknown cmd {c:?}")),
     }
 }

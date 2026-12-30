@@ -550,9 +550,12 @@ pub fn iterate(spot: &Spot, stores: &mut [Option<Store>], ro: &Runout, t: u64, f
 
 /// Counterfactual values for `p`'s hands at the subtree `idx` under the average strategies,
 /// for one runout (unnormalized, like `cfv`).
+/// `stores[k]` belongs to node `offset + k` (offset 0: the whole tree; a re-solve passes
+/// its subtree root).
 pub fn ev(
     spot: &Spot,
     stores: &[Option<Store>],
+    offset: usize,
     ro: &Runout,
     idx: usize,
     p: usize,
@@ -560,10 +563,10 @@ pub fn ev(
 ) -> Vec<f32> {
     let n = spot.n(p);
     match &spot.tree.nodes[idx] {
-        Node::Chance { child } => ev(spot, stores, ro, *child, p, reach),
+        Node::Chance { child } => ev(spot, stores, offset, ro, *child, p, reach),
         node @ (Node::Fold { .. } | Node::Showdown { .. }) => terminal(spot, ro, node, p, reach),
         Node::Decision { player: q, children, .. } => {
-            let st = stores[idx].as_ref().unwrap();
+            let st = stores[idx - offset].as_ref().unwrap();
             let a = st.acts;
             let sigma = strategy(st, spot, ro, true);
             let nq = spot.n(*q);
@@ -575,7 +578,7 @@ pub fn ev(
                     for i in 0..nq {
                         r[*q][i] *= sigma[i * a + k];
                     }
-                    ev(spot, stores, ro, ch, p, &r)
+                    ev(spot, stores, offset, ro, ch, p, &r)
                 })
                 .collect();
             let mut total = vec![0f32; n];
@@ -646,4 +649,48 @@ mod tests {
             assert!((s.m[i] as f64 - m).abs() < 1e-5, "m");
         }
     }
+}
+
+/// River re-solve: exact per-hand strategies for the river subtree rooted at `root` (a river
+/// decision), on one fully dealt board, from every player's reach there under the blueprint.
+/// Deterministic (children run in parallel but are combined in a fixed order).
+pub fn resolve(
+    spot: &Spot,
+    root: usize,
+    reach: &[Vec<f32>],
+    ro: &Runout,
+    iters: u64,
+) -> Vec<Option<Store>> {
+    let end = spot.tree.end[root];
+    let mut stores: Vec<Option<Store>> = spot.tree.nodes[root..end]
+        .iter()
+        .map(|node| match node {
+            Node::Decision { player, labels, .. } => {
+                let len = spot.n(*player) * labels.len();
+                // street 0 = one strategy slot per hand
+                Some(Store {
+                    street: 0,
+                    player: *player,
+                    acts: labels.len(),
+                    regret: vec![0.0; len],
+                    avg: vec![0.0; len],
+                })
+            }
+            _ => None,
+        })
+        .collect();
+    let norm: Vec<Vec<f32>> = reach
+        .iter()
+        .map(|r| {
+            let s: f32 = r.iter().sum();
+            r.iter().map(|x| if s > 0.0 { x / s } else { 0.0 }).collect()
+        })
+        .collect();
+    for t in 1..=iters {
+        let ctx = Ctx { spot, ro, weight: t as f32, floor: false };
+        for p in 0..spot.players() {
+            cfv(&ctx, &mut stores, root, p, &norm, 0);
+        }
+    }
+    stores
 }
