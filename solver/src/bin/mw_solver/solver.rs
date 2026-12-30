@@ -115,6 +115,7 @@ impl Spot {
 /// The dealt turn and river, with everything derived from them.
 pub struct Runout {
     pub turn: u8,
+    pub river: u8,
     /// Per player: hand blocked by the turn or river.
     pub blocked: Vec<Vec<bool>>,
     /// Per player: unblocked hands in ascending strength.
@@ -143,6 +144,7 @@ impl Runout {
         }
         let mut ro = Runout {
             turn,
+            river,
             blocked: Vec::new(),
             order: Vec::new(),
             rank: Vec::new(),
@@ -273,6 +275,10 @@ pub struct Store {
     pub acts: usize,
     pub regret: Vec<f32>,
     pub avg: Vec<f32>,
+    /// Flop and turn: summed action values per slot and action, and summed opponents' reach
+    /// mass per slot, over the iterations that track EVs (EV = num / den).
+    pub ev_num: Vec<f32>,
+    pub ev_den: Vec<f32>,
 }
 
 impl Store {
@@ -299,12 +305,15 @@ pub fn make_stores(spot: &Spot) -> Vec<Option<Store>> {
                     _ => spot.buckets,
                 };
                 let len = slots * labels.len();
+                let tracked = *street < 2;
                 Some(Store {
                     street: *street,
                     player: *player,
                     acts: labels.len(),
                     regret: vec![0.0; len],
                     avg: vec![0.0; len],
+                    ev_num: if tracked { vec![0.0; len] } else { Vec::new() },
+                    ev_den: if tracked { vec![0.0; slots] } else { Vec::new() },
                 })
             }
             _ => None,
@@ -350,6 +359,19 @@ struct Ctx<'a> {
     ro: &'a Runout,
     weight: f32,
     floor: bool,
+    track_ev: bool,
+}
+
+impl Store {
+    /// EV per action for hand `i` (None until tracked or with no opponent mass).
+    pub fn ev(&self, n: usize, ro: &Runout, i: usize) -> Option<Vec<f32>> {
+        if self.ev_den.is_empty() {
+            return None;
+        }
+        let s = self.slot(n, ro, i);
+        let d = self.ev_den[s];
+        (d > 1e-12).then(|| (0..self.acts).map(|k| self.ev_num[s * self.acts + k] / d).collect())
+    }
 }
 
 fn terminal(spot: &Spot, ro: &Runout, node: &Node, p: usize, reach: &[Vec<f32>]) -> Vec<f32> {
@@ -498,6 +520,25 @@ fn cfv(
                     }
                 }
             }
+            if ctx.track_ev && !st.ev_den.is_empty() {
+                let mut mass = vec![1f32; n];
+                let mut m = vec![0f32; n];
+                for q in 0..spot.players() {
+                    if q != p {
+                        Sweep::masses(spot, ro, p, q, &reach[q], &mut m);
+                        for &i in &ro.order[p] {
+                            mass[i] *= m[i];
+                        }
+                    }
+                }
+                for &i in &ro.order[p] {
+                    let s = st.slot(n, ro, i);
+                    st.ev_den[s] += mass[i];
+                    for k in 0..a {
+                        st.ev_num[s * a + k] += vals[k][i];
+                    }
+                }
+            }
             node_v
         }
     }
@@ -540,8 +581,15 @@ pub fn reach0(spot: &Spot, ro: &Runout) -> Vec<Vec<f32>> {
 }
 
 /// One iteration (all players traverse the same dealt runout).
-pub fn iterate(spot: &Spot, stores: &mut [Option<Store>], ro: &Runout, t: u64, floor: bool) {
-    let ctx = Ctx { spot, ro, weight: t as f32, floor };
+pub fn iterate(
+    spot: &Spot,
+    stores: &mut [Option<Store>],
+    ro: &Runout,
+    t: u64,
+    floor: bool,
+    track_ev: bool,
+) {
+    let ctx = Ctx { spot, ro, weight: t as f32, floor, track_ev };
     let r0 = reach0(spot, ro);
     for p in 0..spot.players() {
         cfv(&ctx, stores, 0, p, &r0, 0);
@@ -674,6 +722,8 @@ pub fn resolve(
                     acts: labels.len(),
                     regret: vec![0.0; len],
                     avg: vec![0.0; len],
+                    ev_num: Vec::new(),
+                    ev_den: Vec::new(),
                 })
             }
             _ => None,
@@ -687,7 +737,7 @@ pub fn resolve(
         })
         .collect();
     for t in 1..=iters {
-        let ctx = Ctx { spot, ro, weight: t as f32, floor: false };
+        let ctx = Ctx { spot, ro, weight: t as f32, floor: false, track_ev: false };
         for p in 0..spot.players() {
             cfv(&ctx, &mut stores, root, p, &norm, 0);
         }
