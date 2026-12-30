@@ -4,7 +4,9 @@ Writes ``gto/charts/data/<overlay>.json``: chart nodes in Leakproof's own format
 actor, line, raises, pot_bb, to_call_bb, actions, classes{reach, strategy}) for
 - the SB/BB decisions after an open and a BTN flat, and everything after a squeeze
   (``mw``, four players);
-- replies to actions the chart never takes (e.g. a 100bb shove over an open) (``hu``).
+- replies to actions the chart never takes (e.g. a 100bb shove over an open) (``hu``);
+- the players behind a 3-bet over an open (cold call / cold 4-bet / shove), and everything
+  after until the line is back on the chart (``mw``, up to six players).
 
 Run from backend/:  uv run python -m gto.preflop_solver.overlay
 """
@@ -20,12 +22,16 @@ from typing import Any
 
 import numpy as np
 
+from gto.charts import load_chart_set
 from gto.engine import GameState
 from gto.preflop_solver import hu, mw
 from gto.preflop_solver.equity import CLASSES
 from gto.settings import POSITIONS
 
-OVERLAY_ID = "computed-1"
+OVERLAY_ID = "computed-2"
+"""computed-1: squeeze spots and omitted replies. computed-2 adds the cold 4-bet spots (and
+re-solves the opener's reply to a 3-bet shove with the players behind included). A released
+overlay file is never rewritten: change the id."""
 MIN_REACH = 1e-3
 """Classes kept at a node: reach above this fraction of the node's largest reach. Relative, so
 lines the actor almost never takes still get a strategy (CFR learns one there regardless of the
@@ -74,7 +80,9 @@ def _node(
     }
 
 
-def generate(squeeze_iters: int = 1000, hu_iters: int = 1500) -> dict[str, Any]:
+def generate(
+    squeeze_iters: int = 1000, hu_iters: int = 1500, cold_iters: int = 1000
+) -> dict[str, Any]:
     model_path = Path(__file__).with_name("data") / "realization_model.json"
     model = hu.RealizationModel(**json.loads(model_path.read_text())["model"])
     nodes: dict[tuple[int, ...], dict[str, Any]] = {}
@@ -110,6 +118,23 @@ def generate(squeeze_iters: int = 1000, hu_iters: int = 1500) -> dict[str, Any]:
         print(
             f"squeeze {h}: {len(mtree.decisions)} decisions ({time.time() - t0:.0f}s)", flush=True
         )
+    for h in mw.cold_spots():
+        ctree = mw.build_cold_tree(h)
+        csol = mw.solve(ctree, model, cold_iters)
+        for cd in ctree.decisions:
+            if len(cd.labels) > 1:
+                nodes[cd.history] = _node(
+                    cd.state,
+                    cd.history,
+                    cd.labels,
+                    csol.strategy[cd.history],
+                    csol.reach[cd.history],
+                    "computed: cold 4-bet spot",
+                )
+        print(f"cold {h}: {len(ctree.decisions)} decisions ({time.time() - t0:.0f}s)", flush=True)
+    base = load_chart_set(hu.BASE_CHART).nodes
+    clash = [h for h in nodes if h in base]
+    assert not clash, f"computed nodes collide with the chart: {clash[:3]}"
     return {
         "id": OVERLAY_ID,
         "note": (
@@ -118,7 +143,7 @@ def generate(squeeze_iters: int = 1000, hu_iters: int = 1500) -> dict[str, Any]:
         ),
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "model": asdict(model),
-        "iterations": {"squeeze": squeeze_iters, "replies": hu_iters},
+        "iterations": {"squeeze": squeeze_iters, "replies": hu_iters, "cold": cold_iters},
         "nodes": [nodes[k] for k in sorted(nodes)],
     }
 
@@ -126,6 +151,10 @@ def generate(squeeze_iters: int = 1000, hu_iters: int = 1500) -> dict[str, Any]:
 def main() -> None:
     data = generate()
     out = Path(__file__).resolve().parents[1] / "charts" / "data" / f"overlay-{OVERLAY_ID}.json"
+    if out.exists():
+        raise SystemExit(
+            f"{out.name} exists; overlays are immutable once released, bump OVERLAY_ID"
+        )
     out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {len(data['nodes'])} nodes to {out}")
 

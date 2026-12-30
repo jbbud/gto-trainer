@@ -27,7 +27,7 @@ def test_default_settings_roundtrip_and_hash_stable() -> None:
 def test_golden_default_settings_hash() -> None:
     # Pins the canonical form of default settings. Changing defaults changes this on purpose;
     # old hands keep their own stored settings so they still resolve.
-    assert ScenarioSettings().hash_hex() == "3c8a72fc55971522"  # chart +computed-1 overlay
+    assert ScenarioSettings().hash_hex() == "c0de2d695b4842b0"  # chart +computed-2 overlay
 
 
 def test_hash_changes_with_hashed_fields_only() -> None:

@@ -125,6 +125,25 @@ SQUEEZE_TAKEAWAY = (
     "would play a multiway pot out of position with the BB still to act. The BB closes the "
     "action and gets the best price, so it can call wider."
 )
+COLD_TAKEAWAY = (
+    "Facing an open and a 3-bet before you have acted, you are up against two strong ranges, "
+    "and anyone behind you can still wake up. Continue rarely (about 4-7% of hands): 4-bet your "
+    "best hands (AA, KK, AK, plus a few big suited hands such as AQs and KQs that block the "
+    "strongest calls) and fold almost everything else, including hands you would happily open "
+    "or 3-bet. Cold calling is rarer still, mostly medium-to-big pairs: a call can be squeezed "
+    "and plays a bloated pot without the initiative."
+)
+
+
+def _takeaway(node: ChartNode) -> str:
+    acted = any(part.startswith(f"{node.actor} ") for part in node.line.split(", "))
+    if node.raises == 1 and " call" in node.line:
+        return SQUEEZE_TAKEAWAY
+    if node.raises == 2 and not acted:
+        return COLD_TAKEAWAY
+    return TAKEAWAY[min(node.raises, 3)]
+
+
 TAKEAWAY = {
     0: (
         "Opening ranges widen as fewer players are left behind you: you are less likely to run "
@@ -289,9 +308,7 @@ def grade_preflop(state: GameState, action: Action, threshold_pct: float = 10.0)
         verdict_text=vtext,
         range_mix=mix,
         notice=" ".join(parts),
-        takeaway=SQUEEZE_TAKEAWAY
-        if node.raises == 1 and " call" in node.line
-        else TAKEAWAY[min(node.raises, 3)],
+        takeaway=_takeaway(node),
         chart={c: list(f) for c, f in node.strategy.items()},
         chart_line=node.line,
         opp_position=opp_pos,

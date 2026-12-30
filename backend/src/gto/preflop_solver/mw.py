@@ -1,8 +1,13 @@
-"""Multiway preflop subgame solver for spots the chart leaves out (squeezes).
+"""Multiway preflop subgame solver for spots the chart leaves out.
 
-Spot: someone opens, the BTN flats, and the SB and BB (forced folds in the chart) get real
-choices: fold, overcall, squeeze, or shove; the opener and flatter then respond. Same CFR+
-over hand classes and the same calibrated realization model as ``hu``.
+- Squeezes: someone opens, the BTN flats, and the SB and BB (forced folds in the chart) get
+  real choices: fold, overcall, squeeze, or shove; the opener and flatter then respond.
+- Cold 4-bets: someone opens and gets 3-bet; each player behind the 3-bettor (forced folds in
+  the chart) may fold, cold-call, cold 4-bet or shove. If they all fold, the hand is back on
+  the chart's heads-up line, which the subtree treats as fixed (nobody's decision in the
+  subtree depends on how that line plays out).
+
+Same CFR+ over hand classes and the same calibrated realization model as ``hu``.
 
 Card removal and multiway equity are approximated (exact only between two players):
 - opponents' card overlap is applied pairwise and assumed independent of each other;
@@ -13,6 +18,7 @@ Card removal and multiway equity are approximated (exact only between two player
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
@@ -79,9 +85,42 @@ def menu(s: GameState) -> list[Action]:
     return [fold, shove]
 
 
+def cold_menu(s: GameState) -> list[Action]:
+    """Actions for the player to act in a cold 4-bet subtree (open, 3-bet, then players behind).
+
+    A cold player may fold, call, 4-bet or shove while nobody behind the 3-bettor has entered;
+    after a cold call the rest may only fold or shove (overcalling a 3-bet and a cold call is
+    rare, and five-way pots are where the multiway approximation is weakest). A 4-bet is
+    answered by fold, call or shove from anyone already in, fold or shove from anyone not."""
+    p = s.to_act
+    assert p is not None
+    max_to = s.street_committed[p] + s.stacks[p]
+    pre = [r for r in s.history if r.street == "preflop"]
+    raises = [k for k, r in enumerate(pre) if r.action.type == "raise"]
+    entered = any(r.player == p and r.action.type != "fold" for r in pre)
+    fold = Action("fold", label="fold")
+    call = Action("call", to=min(s.current_bet, max_to), label="call")
+    shove = Action("raise" if max_to > s.current_bet else "call", to=max_to, label="allin")
+    if any(r.action.label == "allin" for r in pre) or max_to <= s.current_bet:
+        label = "allin" if max_to <= s.current_bet else "call"
+        return [fold, Action("call", to=min(s.current_bet, max_to), label=label)]
+    if len(raises) == 2:
+        joined = any(r.action.type == "call" for r in pre[raises[1] + 1 :])
+        if entered or not joined:  # the opener facing 3-bet + callers, or the first cold entry
+            last = pre[raises[1]]
+            assert last.action.to is not None
+            ip = postflop_rank(p) > postflop_rank(last.player)
+            to = _half_bb((FOURBET_IP if ip else FOURBET_OOP) * last.action.to)
+            if to < max_to:
+                return [fold, call, Action("raise", to=to, label=_bb_text(to)), shove]
+            return [fold, call, shove]
+        return [fold, shove]
+    return [fold, call, shove] if entered else [fold, shove]
+
+
 @dataclass
 class Terminal:
-    kind: str  # "fold" | "allin" | "flop"
+    kind: str  # "fold" | "allin" | "flop" | "chart" (back on the chart's heads-up line)
     committed: tuple[int, ...]  # per subgame player
     pot: int
     live: tuple[int, ...]  # subgame players still in
@@ -111,9 +150,32 @@ class Tree:
 def build_squeeze_tree(history: History) -> Tree:
     """``history``: chart history at the first missing decision (SB or BB after open + flat)."""
     root_state = _state_at(history)
-    generic = _generic(root_state.settings)
     entered = sorted({r.player for r in root_state.history if r.action.type != "fold"})
-    seats = tuple(sorted(set(entered) | {4, 5}))
+    return _build(root_state, tuple(sorted(set(entered) | {4, 5})), menu, chart_ok=False)
+
+
+def build_cold_tree(history: History) -> Tree:
+    """``history``: chart history right after a 3-bet, where a player behind it is forced out."""
+    root_state = _state_at(history)
+    pre = [r for r in root_state.history if r.street == "preflop"]
+    behind = range(pre[-1].player + 1, 6)
+    entered = {r.player for r in pre if r.action.type != "fold"}
+    return _build(root_state, tuple(sorted(entered | set(behind))), cold_menu, chart_ok=True)
+
+
+def _build(
+    root_state: GameState,
+    seats: tuple[int, ...],
+    menu_fn: Callable[[GameState], list[Action]],
+    *,
+    chart_ok: bool,
+) -> Tree:
+    from gto.charts import load_chart_set
+
+    generic = _generic(root_state.settings)
+    # chart nodes are found by path: past the root the states run on chart-less settings, and a
+    # non-fold at a decision the chart forces out can never be a chart history
+    chart = load_chart_set(root_state.settings.bet_menu.preflop.chart or "")
     decisions: list[Decision] = []
 
     def walk(s: GameState, path: History) -> Decision | Terminal:
@@ -129,7 +191,7 @@ def build_squeeze_tree(history: History) -> Tree:
                 r.player for r in s.history if r.street == "preflop" and r.action.type == "raise"
             ]
             agg = seats.index(raisers[-1]) if raisers and raisers[-1] in seats else None
-            bb = seats.index(5)
+            bb = seats.index(5) if 5 in seats else None
             if s.is_terminal:
                 return Terminal("allin", c, s.pot, live, order, aggressor=agg, bb_player=bb)
             return Terminal(
@@ -143,11 +205,13 @@ def build_squeeze_tree(history: History) -> Tree:
                 bb_player=bb,
             )
         assert s.to_act is not None
-        node = current_node(s) if s.settings.bet_menu.preflop.chart is not None else None
+        node = chart.node(path)
         if node is not None:
-            raise ValueError("squeeze subtrees should not reach chart nodes")
+            if not chart_ok or len(live) != 2:
+                raise ValueError(f"subtree reached chart node {node.line!r}")
+            return Terminal("chart", c, s.pot, live)
         s = replace(s, settings=generic)
-        acts = menu(s)
+        acts = menu_fn(s)
         d = Decision(seats.index(s.to_act), path, [a.label or a.type for a in acts], [], s)
         decisions.append(d)
         d.children = [
@@ -190,6 +254,10 @@ def solve(tree: Tree, model: RealizationModel, iterations: int = 1000) -> Soluti
         return model.r(ip, t.big_pot, aggressor=t.aggressor == k, is_bb=t.bb_player == k)
 
     def term_value(t: Terminal, p: int, reach: list[Vec]) -> Vec:
+        if t.kind == "chart" and p in t.live:
+            # the chart's heads-up line from here: no decision in the subtree depends on its
+            # value for the two players still in, so it is left out
+            return np.zeros(N)
         others = [q for q in range(n_p) if q != p]
         base = np.ones(N)
         for q in others:
@@ -281,6 +349,26 @@ def solve(tree: Tree, model: RealizationModel, iterations: int = 1000) -> Soluti
 
     fill(tree.root, list(tree.reach0))
     return Solution(strat, reach_at)
+
+
+def cold_spots() -> list[History]:
+    """Chart histories right after a 3-bet (any size, or a shove) over an open, where the next
+    player behind the 3-bettor has no chart node (the chart forces them out)."""
+    from gto.charts import load_chart_set
+    from gto.preflop_solver.hu import BASE_CHART
+
+    cs = load_chart_set(BASE_CHART)
+    out = []
+    for h, n in cs.nodes.items():
+        if n.raises != 1 or " call" in n.line:
+            continue
+        for k, a in enumerate(n.actions):
+            if a == "allin" or a.startswith("raise"):
+                s = _state_at((*h, k))
+                opener = next(r.player for r in s.history if r.action.type == "raise")
+                if s.to_act not in (None, opener) and current_node(s) is None:
+                    out.append(chart_history(s))
+    return sorted(out)
 
 
 def squeeze_spots() -> list[History]:

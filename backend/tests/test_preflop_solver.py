@@ -56,3 +56,17 @@ def test_overlay_nodes_are_complete() -> None:
     for n in nodes:
         assert n.strategy, f"no classes at {n.line}"  # every line keeps a strategy to grade by
         assert n.actions[0] == "fold" and len(n.actions) > 1
+
+
+def test_cold_trees_stop_at_the_chart() -> None:
+    from gto.charts import load_chart_set
+    from gto.preflop_solver import mw
+    from gto.preflop_solver.hu import BASE_CHART
+
+    base = load_chart_set(BASE_CHART).nodes
+    spots = mw.cold_spots()
+    assert len(spots) == 20
+    for h in spots:
+        tree = mw.build_cold_tree(h)
+        assert all(d.history not in base for d in tree.decisions)
+        assert all(len(d.labels) > 1 for d in tree.decisions)  # nobody is forced out

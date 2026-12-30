@@ -12,7 +12,8 @@ const SITUATIONS: [string, string][] = [
   ["rfi", "Folded to you (open)"],
   ["vs_open", "Facing an open"],
   ["squeeze", "Facing an open and a call (squeeze)"],
-  ["vs_3bet", "Facing a 3-bet"],
+  ["vs_3bet", "Facing a 3-bet or squeeze (you are in)"],
+  ["cold_3bet", "Facing an open and a 3-bet (cold)"],
   ["vs_4bet", "Facing a 4-bet or shove"],
 ];
 const TAB_LABEL: Record<TrainKind, string> = {

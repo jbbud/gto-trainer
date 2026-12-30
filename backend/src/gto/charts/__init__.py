@@ -53,16 +53,32 @@ CHART_SETS: dict[str, ChartSetInfo] = {
         license_url="https://creativecommons.org/licenses/by/4.0/",
     ),
 }
-CHART_SETS["leakproof-6max-100bb-norake-1.0.0+computed-1"] = ChartSetInfo(
-    id="leakproof-6max-100bb-norake-1.0.0+computed-1",
-    folder="leakproof-6max-100bb-norake-1.0.0",
-    game=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].game,
-    attribution=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].attribution
-    + "; squeeze spots and omitted replies computed by this trainer (approximate)",
-    license_url=CHART_SETS["leakproof-6max-100bb-norake-1.0.0"].license_url,
-    overlay="overlay-computed-1.json",
+
+
+def _with_overlay(base: str, overlay: str, what: str) -> None:
+    """Register ``<base>+<overlay>``: the base chart plus overlay-<overlay>.json's nodes.
+    Overlays are immutable once released (old hands replay against the one they used)."""
+    info = CHART_SETS[base]
+    cid = f"{base}+{overlay}"
+    CHART_SETS[cid] = ChartSetInfo(
+        id=cid,
+        folder=info.folder,
+        game=info.game,
+        attribution=f"{info.attribution}; {what} computed by this trainer (approximate)",
+        license_url=info.license_url,
+        overlay=f"overlay-{overlay}.json",
+    )
+
+
+_with_overlay(
+    "leakproof-6max-100bb-norake-1.0.0", "computed-1", "squeeze spots and omitted replies"
 )
-DEFAULT_CHART = "leakproof-6max-100bb-norake-1.0.0+computed-1"
+_with_overlay(
+    "leakproof-6max-100bb-norake-1.0.0",
+    "computed-2",
+    "squeeze spots, cold 4-bet spots and omitted replies",
+)
+DEFAULT_CHART = "leakproof-6max-100bb-norake-1.0.0+computed-2"
 
 
 @dataclass(frozen=True)

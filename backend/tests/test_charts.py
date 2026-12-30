@@ -15,6 +15,7 @@ BASE_CHART = "leakproof-6max-100bb-norake-1.0.0"
 
 def test_chart_loads_and_is_normalized() -> None:
     assert len(load_chart_set(BASE_CHART).nodes) == 78
+    assert len(load_chart_set(BASE_CHART + "+computed-1").nodes) == 78 + 641  # released: frozen
     cs = load_chart_set(DEFAULT_CHART)
     assert len(cs.nodes) > 78
     base = load_chart_set(BASE_CHART).nodes
@@ -72,9 +73,8 @@ def test_exhaustive_tree_walk_matches_chart() -> None:
     assert seen == set(load_chart_set(DEFAULT_CHART).nodes), "some chart nodes unreachable"
     assert ends["flop"] and ends["showdown"] and ends["folds"]
     assert ends["3-way"] and ends["4-way"]  # squeeze-spot overcalls see a (multiway) flop
-    # the overlay covers replies the chart omits and open+flat squeeze spots; the only forced
-    # folds left are a third player facing an open and a 3-bet
-    assert forced["other"] == 0, forced
+    # the overlay covers replies the chart omits, squeeze and cold 4-bet spots: no forced folds
+    assert not forced, forced
 
 
 def test_squeeze_spot_is_playable() -> None:
@@ -86,11 +86,23 @@ def test_squeeze_spot_is_playable() -> None:
     assert [a.label for a in legal_actions(s)] == ["fold", "call", "raise 11bb", "allin"]
 
 
-def test_forced_fold_for_cold_four_bet_spot() -> None:
+def test_cold_four_bet_spot_is_playable() -> None:
     s = new_hand(ScenarioSettings(), 3)
-    for label in ["raise 2bb", "fold", "fold"]:  # UTG opens, HJ/CO fold
+    for label in ["raise 2bb", "fold", "fold", "raise 6bb"]:  # UTG opens, BTN 3-bets
         s = apply_action(s, next(a for a in legal_actions(s) if a.label == label))
-    s = apply_action(s, next(a for a in legal_actions(s) if a.type == "raise"))  # BTN 3-bets
-    # SB: not covered yet (open + 3-bet, third player), so fold is the only action
-    assert current_node(s) is None
-    assert [a.type for a in legal_actions(s)] == ["fold"]
+    node = current_node(s)
+    assert node is not None and node.computed and node.actor == "SB"
+    assert [a.label for a in legal_actions(s)] == ["fold", "call", "raise 16bb", "allin"]
+    s = apply_action(s, legal_actions(s)[0])  # SB folds; BB folds too: back on the chart
+    s = apply_action(s, legal_actions(s)[0])
+    node = current_node(s)
+    assert node is not None and not node.computed and node.actor == "UTG"
+
+
+def test_forced_fold_without_overlay() -> None:
+    from gto.preflop_solver.hu import base_settings
+
+    s = new_hand(base_settings(), 3)
+    for label in ["raise 2bb", "fold", "fold", "call"]:  # UTG opens, BTN calls
+        s = apply_action(s, next(a for a in legal_actions(s) if a.label == label))
+    assert current_node(s) is None and [a.type for a in legal_actions(s)] == ["fold"]

@@ -59,6 +59,12 @@ def categorize(g: dict[str, Any]) -> Categorized | None:
         if raises is None:
             raises = _raises_from_line(g.get("chart_line", ""))
         kind = PREFLOP_KIND.get(int(raises), "vs 4-bet+")
+        line = g.get("chart_line") or ""
+        acted = any(part.startswith(f"{pos} ") for part in line.split(", "))
+        if int(raises) == 1 and " call" in line:
+            kind = "vs open + call"  # squeeze spots
+        elif int(raises) == 2 and line and not acted:
+            kind = "cold vs 3-bet"
         freqs = g.get("freqs") or []
         best = max(range(len(freqs)), key=lambda i: freqs[i]) if freqs else None
         direction = None
@@ -72,9 +78,13 @@ def categorize(g: dict[str, Any]) -> Categorized | None:
                 direction = "calls where the chart raises"
             else:
                 direction = "raises where the chart calls"
-        situation = {"open": "rfi", "vs open": "vs_open", "vs 3-bet": "vs_3bet"}.get(
-            kind, "vs_4bet"
-        )
+        situation = {
+            "open": "rfi",
+            "vs open": "vs_open",
+            "vs open + call": "squeeze",
+            "vs 3-bet": "vs_3bet",
+            "cold vs 3-bet": "cold_3bet",
+        }.get(kind, "vs_4bet")
         return Categorized(
             kind="preflop",
             category=f"{pos} {kind}",

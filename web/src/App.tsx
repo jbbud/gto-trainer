@@ -60,8 +60,8 @@ export function App() {
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
           CC BY 4.0
         </a>
-        , unmodified (its strategies are a computed approximation). Squeeze spots and replies it omits are
-        computed by this trainer (approximate).
+        , unmodified (its strategies are a computed approximation). Spots it leaves out (squeezes, cold
+        4-bets, replies to shoves) are computed by this trainer (approximate).
       </footer>
     </div>
   );

@@ -88,10 +88,11 @@ def test_grade_clear_open_and_clear_fold() -> None:
 
 
 def test_grade_forced_fold() -> None:
-    s = new_hand(S, 3)
-    for label in ["raise 2bb", "fold", "fold"]:
+    from gto.preflop_solver.hu import base_settings  # the plain chart still has forced folds
+
+    s = new_hand(base_settings(), 3)
+    for label in ["raise 2bb", "fold", "fold", "call"]:
         s = apply_action(s, next(a for a in legal_actions(s) if a.label == label))
-    s = apply_action(s, next(a for a in legal_actions(s) if a.type == "raise"))
     g = grade_preflop(s, legal_actions(s)[0])
     assert g.verdict == "forced" and g.freqs is None
 

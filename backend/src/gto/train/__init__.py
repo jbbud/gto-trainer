@@ -38,7 +38,8 @@ SITUATIONS = {
     "rfi": (0, 0),
     "vs_open": (1, 1),
     "squeeze": (1, 1),  # facing an open and a call: the computed squeeze spots
-    "vs_3bet": (2, 2),
+    "vs_3bet": (2, 2),  # you are in the pot and face a 3-bet (or a squeeze)
+    "cold_3bet": (2, 2),  # an open and a 3-bet before you have acted: the computed cold spots
     "vs_4bet": (3, 99),
 }
 
@@ -100,6 +101,11 @@ QUIZ_MIN_RANGE = 0.02
 of all hands: the overlay covers every line after a squeeze, most of them vanishingly rare."""
 
 
+def _acted(n: ChartNode) -> bool:
+    """Whether the actor already put money in voluntarily on this line."""
+    return any(part.startswith(f"{n.actor} ") for part in n.line.split(", "))
+
+
 def _range_share(n: ChartNode) -> float:
     return sum(class_combo_count(c) * r for c, r in n.reach.items()) / 1326
 
@@ -125,6 +131,8 @@ def preflop_question(
         and (situation is None or SITUATIONS[situation][0] <= n.raises <= SITUATIONS[situation][1])
         and (situation != "squeeze" or "call" in n.line)
         and (situation != "vs_open" or "call" not in n.line)
+        and (situation != "vs_3bet" or _acted(n))
+        and (situation != "cold_3bet" or not _acted(n))
         and len(n.actions) > 1
         and (not n.computed or _range_share(n) >= QUIZ_MIN_RANGE)
     ]

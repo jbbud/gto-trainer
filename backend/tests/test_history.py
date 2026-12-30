@@ -48,6 +48,23 @@ def test_categorize_preflop_directions() -> None:
     assert categorize({"verdict": "forced"}) is None
 
 
+def test_categorize_squeeze_and_cold_spots() -> None:
+    acts = ["Fold", "Call", "Raise", "All-in"]
+    g = _pre("mistake", acts, [1, 0, 0, 0], 1, 1, "SB") | {"chart_line": "HJ raise 2bb, BTN call"}
+    c = categorize(g)
+    assert c and c.category == "SB vs open + call" and c.drill["situation"] == "squeeze"
+    g = _pre("mistake", acts, [1, 0, 0, 0], 1, 2, "BB") | {
+        "chart_line": "UTG raise 2bb, HJ raise 6bb"
+    }
+    c = categorize(g)
+    assert c and c.category == "BB cold vs 3-bet" and c.drill["situation"] == "cold_3bet"
+    g = _pre("mistake", acts, [1, 0, 0, 0], 1, 2, "UTG") | {
+        "chart_line": "UTG raise 2bb, HJ raise 6bb"
+    }
+    c = categorize(g)
+    assert c and c.category == "UTG vs 3-bet"
+
+
 def test_categorize_postflop() -> None:
     g = {
         "kind": "postflop",
