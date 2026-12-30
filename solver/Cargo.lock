@@ -101,6 +101,7 @@ name = "gto-solver"
 version = "0.1.0"
 dependencies = [
  "postflop-solver",
+ "rayon",
  "serde",
  "serde_json",
 ]

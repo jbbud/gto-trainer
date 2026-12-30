@@ -6,9 +6,18 @@ license = "AGPL-3.0-or-later"
 description = "JSON-lines wrapper around b-inary/postflop-solver for the GTO trainer"
 publish = false
 
+[[bin]]
+name = "gto-solver"
+path = "src/main.rs"
+
+[[bin]]
+name = "gto-mw-solver"
+path = "src/bin/mw_solver/main.rs"
+
 [dependencies]
 # Pinned: upstream warns that breaking changes land without version bumps.
 postflop-solver = { git = "https://github.com/b-inary/postflop-solver", rev = "9d1509fe5077d019825f833eed04b16d342dfda1", features = ["zstd"] }
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
