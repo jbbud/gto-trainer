@@ -357,7 +357,6 @@ export interface ReviewStats {
 export interface ReviewItem {
   id: number;
   reason: "mistake" | "flagged";
-  note: string | null;
   first_seen: string;
   reps: number;
   lapses: number;
@@ -368,6 +367,8 @@ export interface ReviewItem {
 export type ReviewGrade = TrainGrade & {
   schedule: { due_at: string; interval_days: number; mastered: boolean };
   stats: ReviewStats;
+  /** What the grade said the first time (sent only after answering: it reveals the answer). */
+  first_note: string | null;
 };
 
 export const reviewApi = {

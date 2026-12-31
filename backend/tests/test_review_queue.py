@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -51,13 +52,16 @@ def test_missed_quiz_spots_come_back(client: TestClient) -> None:
     assert st["due_now"] == 1 and st["total"] == 1
     r = client.get("/api/review/next").json()
     assert r["question"]["kind"] == "review" and r["item"]["reason"] == "mistake"
-    assert r["question"]["hand"] == q["hand"] and r["item"]["note"]
+    assert r["question"]["hand"] == q["hand"]
+    # the first grade's text names the answer: never sent with the question
+    assert "note" not in r["item"] and g["verdict_text"] not in json.dumps(r)
     # answer it right: pushed out a day
     a = client.post(
         f"/api/review/{r['item']['id']}/answer",
         json={"token": r["question"]["token"], "index": best},
     ).json()
     assert a["correct"] and a["schedule"]["interval_days"] == 1
+    assert a["first_note"] == g["verdict_text"]  # shown after answering
     assert a["stats"]["due_now"] == 0 and client.get("/api/review/next").json()["item"] is None
     # review attempts do not count in the leak report or create new items
     assert client.get("/api/review/stats").json()["total"] == 1

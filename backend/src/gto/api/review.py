@@ -28,10 +28,11 @@ def review_router(
     router = APIRouter(prefix="/api/review")
 
     def item_info(item: sqlite3.Row) -> dict[str, Any]:
+        # no "note" here: it is the first grade's text and gives the answer away; it comes back
+        # with the answer instead
         return {
             "id": item["id"],
             "reason": item["reason"],
-            "note": item["note"],
             "first_seen": item["created_at"],
             "reps": item["reps"],
             "lapses": item["lapses"],
@@ -110,6 +111,7 @@ def review_router(
                 "mastered": sched.interval_days >= MASTERED_DAYS,
             },
             "stats": st,
+            "first_note": item["note"],
         }
 
     return router

@@ -221,11 +221,12 @@ export function TrainPage() {
         setGrade(g);
         setRstats(g.stats);
         setNote(
-          g.schedule.mastered
+          (g.schedule.mastered
             ? "Mastered: this spot comes back only occasionally now."
             : g.correct
               ? `Right. Next review ${whenText(g.schedule.due_at)}.`
-              : "Not yet. It comes back in 10 minutes.",
+              : "Not yet. It comes back in 10 minutes.") +
+            (g.first_note && item.reason !== "flagged" ? ` The first time: ${g.first_note}` : ""),
         );
       } else {
         const g = await trainApi.answer(q.token, index, ms);
@@ -323,9 +324,8 @@ export function TrainPage() {
       {note && (tab === "postflop" || (tab === "review" && grade)) && <p className="help">{note}</p>}
       {tab === "review" && item && !grade && (
         <p className="help review-why">
-          {item.reason === "flagged" ? "You flagged this spot." : "You missed this spot"}
-          {item.note ? ` — first time: ${item.note}` : "."} Reviewed {item.reps} time{item.reps === 1 ? "" : "s"} in a
-          row correctly{item.lapses ? `, missed ${item.lapses}×` : ""}.
+          {item.reason === "flagged" ? "You flagged this spot." : "You missed this spot before."} Reviewed{" "}
+          {item.reps} time{item.reps === 1 ? "" : "s"} in a row correctly{item.lapses ? `, missed ${item.lapses}×` : ""}.
         </p>
       )}
       {tab === "review" && !q && rstats && !error && (
